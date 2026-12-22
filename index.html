@@ -3,11 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>CREDIBAN PERÚ - Expediente Único de Personal, Contratos y Planilla v3.0</title>
+    <title>CREDIBAN PERÚ - Expediente Único, Contratos, Planilla y Recibos v3.3</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 240'%3E%3Cg fill='%2359B447'%3E%3Crect x='90' y='8' width='24' height='13' rx='6.5'/%3E%3Crect x='71' y='31' width='61' height='13' rx='6.5'/%3E%3Crect x='50' y='55' width='74' height='13' rx='6.5'/%3E%3Crect x='31' y='79' width='75' height='13' rx='6.5'/%3E%3Crect x='24' y='103' width='63' height='13' rx='6.5'/%3E%3Crect x='37' y='128' width='24' height='13' rx='6.5'/%3E%3Cpath d='M143 55 C141 78 130 95 111 107 C96 117 81 122 72 134 C62 147 63 166 70 181 C76 195 87 208 97 216 C107 201 118 189 131 177 C144 166 157 156 164 141 C173 123 173 104 168 89 C164 74 156 62 143 55 Z'/%3E%3C/g%3E%3C/svg%3E" />
     <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
     <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
     <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
     <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <script>
+        tailwind.config = { darkMode: 'class' };
+    </script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -22,10 +26,63 @@
         .animate-fade-in { animation: fadeIn 0.2s ease-out forwards; }
         .safe-bottom { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
         @media (max-width: 640px) { input, select, textarea { font-size: 16px; } }
+
+        /* IMPRESIÓN TÉRMICA REAL 80mm (0 HOJAS EN BLANCO) */
+        #print-mount { display: none; }
+        .thermal-ticket {
+            width: 72mm;
+            font-family: 'Consolas', 'Lucida Console', 'Courier New', monospace;
+            font-size: 9pt;
+            line-height: 1.24;
+            letter-spacing: -0.2px;
+            color: #000000;
+            background: #ffffff;
+            padding: 3.5mm 3mm;
+            margin: 0 auto;
+            border: 1px dashed #94a3b8;
+            box-sizing: border-box;
+            word-break: break-word;
+        }
+        .thermal-sep {
+            border-top: 1px dashed #000;
+            border-bottom: 1px dashed #000;
+            height: 2px;
+            margin: 5px 0;
+        }
+        .thermal-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 6px;
+        }
+        .thermal-banner {
+            background: #000000 !important;
+            color: #ffffff !important;
+            text-align: center;
+            font-weight: 700;
+            font-size: 8pt;
+            letter-spacing: 0.3px;
+            padding: 2.5px 4px;
+            margin: 4px 0;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+        .thermal-sign-space { height: 22mm; }
+        .thermal-copy-tag { text-align: center; font-size: 7.5pt; margin-top: 4px; color: #333; }
+        .print-break { break-after: page; page-break-after: always; }
+
+        @media print {
+            @page { size: 80mm auto; margin: 3mm 2mm 10mm 2mm; }
+            html, body { margin: 0 !important; padding: 0 !important; background: #ffffff !important; }
+            #root { display: none !important; }
+            #print-mount { display: block !important; width: 100% !important; }
+            .thermal-ticket { border: none !important; box-shadow: none !important; width: 72mm !important; padding: 1mm 1.5mm !important; }
+        }
     </style>
 </head>
 <body class="bg-slate-100 text-slate-800 antialiased">
     <div id="root"></div>
+    <div id="print-mount"></div>
 
     <script type="text/babel">
         if (window.pdfjsLib) {
@@ -37,10 +94,8 @@
         // ============================================================================
         const CREDIBAN_CFG = (() => {
             const _d = ["https://script.google.com/macros/s/", "AKfycby6Wl8UqeZ_KbQHzzaGZv5tTdh_2cP7K43fSZEzgc_MeRAhFXYwRQGf_dNOeVIlgEnjGQ", "/exec"];
-            const _mId = "1YElQjsoMJZXkBXefEad92yyW8_zHUWDU";
             return {
-                getServerUrl: () => _d.join(""),
-                getMasterDriveUrl: () => `https://drive.google.com/drive/folders/${_mId}`
+                getServerUrl: () => _d.join("")
             };
         })();
 
@@ -94,9 +149,16 @@ Investiga las tasas laborales VIGENTES HOY en Perú y devuélveme ÚNICAMENTE un
 Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REGIMEN_GENERAL" solo si te lo indico).`;
 
         const safeStorage = {
-            get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+            get: (k) => { try { return localStorage.getItem(k) || sessionStorage.getItem(k); } catch (e) { return null; } },
             set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} },
-            remove: (k) => { try { localStorage.removeItem(k); } catch (e) {} }
+            setSession: (k, v, remember) => {
+                try {
+                    if (remember) { localStorage.setItem(k, v); sessionStorage.removeItem(k); }
+                    else { sessionStorage.setItem(k, v); localStorage.removeItem(k); }
+                } catch (e) {}
+            },
+            isRemembered: (k) => { try { return Boolean(localStorage.getItem(k)); } catch (e) { return true; } },
+            remove: (k) => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) {} }
         };
 
         const copyToClipboardSafe = (text) => {
@@ -156,7 +218,28 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
         // ============================================================================
         // 3. CATÁLOGOS Y MOTOR DE CÁLCULO AFP / ONP / REMYPE
         // ============================================================================
-        const DEFAULT_AGENCIAS = ["HUACHO", "HUARAZ", "ICA", "HUANUCO", "LIMA", "NUEVA OFICINA"];
+        const CARGOS_OFICIALES = [
+            "Asesor", "Caja", "Administradora", "Jefe Zonal",
+            "Cobranza", "Limpieza", "Soporte de Sistemas", "Legal", "Contable"
+        ];
+        const DEFAULT_AGENCIAS_OBJ = [
+            { nombre: "HUACHO", prefijo: "HUA", activa: true },
+            { nombre: "HUARAZ", prefijo: "HRZ", activa: true },
+            { nombre: "ICA", prefijo: "ICA", activa: true },
+            { nombre: "HUANUCO", prefijo: "HNU", activa: false },
+            { nombre: "HUAURA", prefijo: "HRA", activa: false },
+            { nombre: "LIMA", prefijo: "LIM", activa: false },
+            { nombre: "NUEVA OFICINA", prefijo: "NVO", activa: false }
+        ];
+        const DEFAULT_AGENCIAS = DEFAULT_AGENCIAS_OBJ.filter(a => a.activa).map(a => a.nombre);
+        const TIPOS_RECIBO = [
+            { id: "MOVILIDAD", pref: "MOV", label: "Movilidad Mensual" },
+            { id: "COMISIONES", pref: "COM", label: "Comisiones" },
+            { id: "VACACIONES", pref: "VAC", label: "Vacaciones" },
+            { id: "BONO", pref: "BON", label: "Bono por Meta / Desempeño" },
+            { id: "INCENTIVO", pref: "INC", label: "Incentivo Personalizado" }
+        ];
+        const METODOS_PAGO_RECIBO = ["Efectivo (Caja)", "Transferencia Bancaria", "Yape / Plin", "Depósito en Cuenta"];
         const ESTADOS_CANDIDATO = ["En Evaluación", "Programado para Entrevista", "Apto", "No Apto"];
         const MOTIVOS_LEGALES_CESE = [
             "Renuncia Voluntaria",
@@ -215,18 +298,20 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
             const baseAsegurable = basico + asigFam; // Movilidad condicionada no afecta AFP/ONP
             const totalBruto = baseAsegurable + movilidad;
 
-            const reg = String(c.regimenPensionario || "Por definir / RxH");
+            const tipoCtrLower = String(c.tipoContrato || "").toLowerCase();
+            const isLocacionRxh = tipoCtrLower.includes("locaci") || tipoCtrLower.includes("rxh") || tipoCtrLower.includes("honorario");
+            const reg = isLocacionRxh ? "Sin Régimen Pensionario (Locación RxH)" : String(c.regimenPensionario || "Por definir / RxH");
             const comTipo = String(c.comisionAfp || "Comisión Mixta");
             const isFlujo = comTipo.toLowerCase().includes("flujo");
 
             let entidadPension = "Sin Régimen / RxH";
             let aporteFondo = 0, primaSeguro = 0, comisionFlujo = 0, totalPension = 0;
 
-            if (reg.toUpperCase().includes("ONP")) {
+            if (!isLocacionRxh && reg.toUpperCase().includes("ONP")) {
                 entidadPension = "ONP";
                 totalPension = Number((baseAsegurable * (Number(norm.onpTasa || 13) / 100)).toFixed(2));
                 aporteFondo = totalPension;
-            } else if (reg.toUpperCase().includes("AFP")) {
+            } else if (!isLocacionRxh && reg.toUpperCase().includes("AFP")) {
                 const afpKey = ["AFP Habitat", "AFP Integra", "AFP Prima", "AFP Profuturo"].find(k => reg.toLowerCase().includes(k.replace("AFP ", "").toLowerCase())) || reg;
                 entidadPension = afpKey;
                 const rma = Number(norm.rmaTopeSeguro || 12732.70);
@@ -239,9 +324,9 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
             }
 
             // Aporte Empleador Salud (SIS Microempresa vs EsSalud 9%)
-            const tipoSeg = String(c.tipoSeguro || "");
+            const tipoSeg = isLocacionRxh ? "" : String(c.tipoSeguro || "");
             let aporteSaludEmpleador = 0;
-            if (tipoSeg.toUpperCase().includes("ESSALUD")) {
+            if (!isLocacionRxh && tipoSeg.toUpperCase().includes("ESSALUD")) {
                 const baseEssalud = Math.max(baseAsegurable, Number(norm.rmv || 1230));
                 aporteSaludEmpleador = Number((baseEssalud * (Number(norm.essaludTasa || 9) / 100)).toFixed(2));
             } else if (tipoSeg.toUpperCase().includes("SIS")) {
@@ -260,7 +345,7 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                 provGratifMensual = Number(((baseAsegurable * 2 * 1.09) / 12).toFixed(2));
             }
 
-            const sueldoNeto = Number((totalBruto - totalPension).toFixed(2));
+            const sueldoNeto = Number((baseAsegurable - totalPension).toFixed(2)); // Neto en planilla (sin movilidad, ya que movilidad se paga aparte)
             const costoTotalEmpresa = Number((totalBruto + aporteSaludEmpleador + provCtsMensual + provGratifMensual).toFixed(2));
 
             return {
@@ -284,6 +369,436 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
             const [y1, m1] = effStart.split("-").map(Number);
             const [y2, m2] = effEnd.split("-").map(Number);
             return (y2 - y1) * 12 + (m2 - m1) + 1;
+        }
+
+        // ============================================================================
+        // 3B. ALERTAS DE DATOS FALTANTES, GOOGLE CALENDAR, LETRAS SOLES Y RECIBOS
+        // ============================================================================
+        function getMissingItems(person) {
+            const c = person?.notasRubros?.ficha?.contrato || {};
+            const missing = [];
+            const reg = String(c.regimenPensionario || "").trim();
+            if (!reg || reg.toLowerCase().includes("por definir")) missing.push("Régimen Pensionario (AFP / ONP)");
+            const seg = String(c.tipoSeguro || "").trim();
+            if (!seg || seg.toLowerCase().includes("por definir")) missing.push("Tipo de Seguro de Salud (SIS / EsSalud)");
+            const vl = String(c.seguroVidaLey || "").trim();
+            if (!vl || vl.toLowerCase().includes("pendiente")) missing.push("Seguro Vida Ley");
+            if (!c.urlContratoPreview) missing.push("Archivo PDF del Contrato en Drive");
+            if (!String(person?.celular || "").replace(/\D/g, "")) missing.push("Número de Celular");
+            return missing;
+        }
+
+        function buildGoogleCalendarUrl(person) {
+            const c = person?.notasRubros?.ficha?.contrato || {};
+            const isoFin = normalizeAnyDateToIso(c.fechaFin);
+            if (!isoFin) return "https://calendar.google.com/calendar/render?action=TEMPLATE";
+            const dayBefore = addDaysToDateString(isoFin, -1).replace(/-/g, "");
+            const title = `RENOVAR CONTRATO: ${person.nombre} (${person.sede})`;
+            const details = `Contrato de ${person.nombre} (DNI ${person.dni}, ${person.puesto} - ${person.sede}) vence el ${formatDateDisplay(c.fechaFin)}. Regularizar renovación o baja en sistema CREDIBAN.`;
+            return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${dayBefore}T090000/${dayBefore}T100000&details=${encodeURIComponent(details)}`;
+        }
+
+        function numeroALetrasSoles(num) {
+            const totalCents = Math.round(Math.abs(Number(num) || 0) * 100);
+            const entero = Math.floor(totalCents / 100);
+            const centavos = String(totalCents % 100).padStart(2, "0");
+            const unidades = ["", "UNO", "DOS", "TRES", "CUATRO", "CINCO", "SEIS", "SIETE", "OCHO", "NUEVE", "DIEZ", "ONCE", "DOCE", "TRECE", "CATORCE", "QUINCE", "DIECISEIS", "DIECISIETE", "DIECIOCHO", "DIECINUEVE", "VEINTE", "VEINTIUNO", "VEINTIDOS", "VEINTITRES", "VEINTICUATRO", "VEINTICINCO", "VEINTISEIS", "VEINTISIETE", "VEINTIOCHO", "VEINTINUEVE"];
+            const decenas = ["", "", "VEINTE", "TREINTA", "CUARENTA", "CINCUENTA", "SESENTA", "SETENTA", "OCHENTA", "NOVENTA"];
+            const centenas = ["", "CIENTO", "DOSCIENTOS", "TRESCIENTOS", "CUATROCIENTOS", "QUINIENTOS", "SEISCIENTOS", "SETECIENTOS", "OCHOCIENTOS", "NOVECIENTOS"];
+            const convMenor1000 = (x) => {
+                if (x === 0) return "";
+                if (x === 100) return "CIEN";
+                let s = "";
+                const c = Math.floor(x / 100), r = x % 100;
+                if (c > 0) s += centenas[c] + (r > 0 ? " " : "");
+                if (r < 30) s += unidades[r];
+                else {
+                    const d = Math.floor(r / 10), u = r % 10;
+                    s += decenas[d] + (u > 0 ? " Y " + unidades[u] : "");
+                }
+                return s.trim();
+            };
+            const apocope = (txt) => txt.replace(/VEINTIUNO$/, "VEINTIUN").replace(/(^|\s)UNO$/, "$1UN");
+            let letras = "";
+            if (entero === 0) letras = "CERO";
+            else {
+                const millones = Math.floor(entero / 1000000);
+                const remMill = entero % 1000000;
+                const miles = Math.floor(remMill / 1000);
+                const resto = remMill % 1000;
+                if (millones === 1) letras += "UN MILLON ";
+                else if (millones > 1) letras += apocope(convMenor1000(millones)) + " MILLONES ";
+                if (miles === 1) letras += "MIL ";
+                else if (miles > 1) letras += apocope(convMenor1000(miles)) + " MIL ";
+                if (resto > 0) letras += convMenor1000(resto);
+            }
+            return `${letras.trim()} CON ${centavos}/100 SOLES`;
+        }
+
+        function formatWaPhonePeru(phone) {
+            const digits = String(phone || "").replace(/\D/g, "");
+            if (!digits) return "";
+            if (digits.length === 11 && digits.startsWith("51")) return digits;
+            if (digits.length === 9 && digits.startsWith("9")) return "51" + digits;
+            return digits.startsWith("51") ? digits : "51" + digits;
+        }
+
+        function escapeHtml(str) {
+            return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+        }
+
+        const THERMAL_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 240" width="32" height="42" style="display:block;margin:0 auto 3px auto;"><g fill="#000000"><rect x="90" y="8" width="24" height="13" rx="6.5"/><rect x="71" y="31" width="61" height="13" rx="6.5"/><rect x="50" y="55" width="74" height="13" rx="6.5"/><rect x="31" y="79" width="75" height="13" rx="6.5"/><rect x="24" y="103" width="63" height="13" rx="6.5"/><rect x="37" y="128" width="24" height="13" rx="6.5"/><path d="M143 55 C141 78 130 95 111 107 C96 117 81 122 72 134 C62 147 63 166 70 181 C76 195 87 208 97 216 C107 201 118 189 131 177 C144 166 157 156 164 141 C173 123 173 104 168 89 C164 74 156 62 143 55 Z"/></g></svg>`;
+
+        const TIPOS_INCIDENCIA = [
+            "Memorándum",
+            "Descanso Médico",
+            "Adenda de Contrato",
+            "Llamada de Atención",
+            "Permiso / Licencia",
+            "Falta Injustificada",
+            "Tardanza Reiterada",
+            "Suspensión / Sanción",
+            "Felicitación / Reconocimiento",
+            "Otro Documento"
+        ];
+        const TIPOS_CON_DIAS = ["Descanso Médico", "Permiso / Licencia", "Suspensión / Sanción", "Suspensión"];
+
+        function clasificarTipoIncidencia(tipoDoc) {
+            const t = String(tipoDoc || "").toLowerCase();
+            if (t.includes("descanso") || t.includes("médico") || t.includes("medico") || t.includes("salud")) return "MEDICO";
+            if (t.includes("memor") || t.includes("llamada") || t.includes("amonest") || t.includes("suspens") || t.includes("sanci")) return "DISCIPLINARIO";
+            if (t.includes("permiso") || t.includes("licencia") || t.includes("falta") || t.includes("tardanza")) return "ASISTENCIA";
+            if (t.includes("felicit") || t.includes("reconoc")) return "POSITIVO";
+            return "CONTRACTUAL";
+        }
+
+        function calcularDiasInclusivos(fechaIni, fechaFin) {
+            if (!fechaIni || !fechaFin) return 0;
+            const d1 = new Date(fechaIni + "T00:00:00");
+            const d2 = new Date(fechaFin + "T00:00:00");
+            if (isNaN(d1.getTime()) || isNaN(d2.getTime()) || d2 < d1) return 0;
+            return Math.round((d2 - d1) / 86400000) + 1;
+        }
+
+        function calcularAnaliticaIncidencias(person, allIncidencias, allPostulantes, periodo = "ALL", vistaTemporal = "MES") {
+            const hoy = new Date();
+            const curYear = hoy.getFullYear();
+            const curYM = `${curYear}-${String(hoy.getMonth() + 1).padStart(2, "0")}`;
+            const d12m = new Date(hoy.getFullYear(), hoy.getMonth() - 11, 1);
+            const min12YM = `${d12m.getFullYear()}-${String(d12m.getMonth() + 1).padStart(2, "0")}`;
+
+            const matchPeriodo = (fechaStr) => {
+                const f = String(fechaStr || "").slice(0, 10);
+                if (!f || periodo === "ALL") return true;
+                if (periodo === "YEAR_CURRENT") return f.startsWith(String(curYear));
+                if (periodo === "MONTH_CURRENT") return f.startsWith(curYM);
+                if (periodo === "LAST_12M") return f.slice(0, 7) >= min12YM;
+                if (periodo.startsWith("YEAR:")) return f.startsWith(periodo.slice(5));
+                return true;
+            };
+
+            const sedeTarget = String(person?.sede || "").toUpperCase();
+            const pidTarget = String(person?.id || "");
+            const filtradas = (allIncidencias || []).filter(x => matchPeriodo(x.fecha));
+            const delColaborador = filtradas.filter(x => String(x.postulanteId) === pidTarget);
+
+            const resumen = {
+                total: delColaborador.length,
+                medicosCount: 0, medicosDias: 0,
+                disciplinariosCount: 0,
+                asistenciaCount: 0, asistenciaDias: 0,
+                adendasMeritosCount: 0
+            };
+            delColaborador.forEach(x => {
+                const cat = clasificarTipoIncidencia(x.tipoDoc);
+                const d = Number(x.dias) || (cat === "MEDICO" ? 1 : 0);
+                if (cat === "MEDICO") { resumen.medicosCount++; resumen.medicosDias += d; }
+                else if (cat === "DISCIPLINARIO") resumen.disciplinariosCount++;
+                else if (cat === "ASISTENCIA") { resumen.asistenciaCount++; resumen.asistenciaDias += (Number(x.dias) || 0); }
+                else resumen.adendasMeritosCount++;
+            });
+
+            // Comparativa en su Sede (todos los activos en la misma sede + el colaborador actual)
+            const peersMap = {};
+            (allPostulantes || []).forEach(p => {
+                if (String(p.sede || "").toUpperCase() !== sedeTarget) return;
+                const isAct = p.isPersonalActivo || String(p.estado || "").toUpperCase() === "CONTRATADO";
+                if (isAct || String(p.id) === pidTarget) {
+                    peersMap[String(p.id)] = { id: String(p.id), nombre: p.nombre, medCount: 0, medDias: 0, discCount: 0, asistCount: 0 };
+                }
+            });
+            if (pidTarget && !peersMap[pidTarget]) {
+                peersMap[pidTarget] = { id: pidTarget, nombre: person?.nombre || "", medCount: 0, medDias: 0, discCount: 0, asistCount: 0 };
+            }
+            filtradas.forEach(x => {
+                if (String(x.sede || "").toUpperCase() !== sedeTarget) return;
+                const pid = String(x.postulanteId || "");
+                if (!peersMap[pid]) peersMap[pid] = { id: pid, nombre: x.nombre || "", medCount: 0, medDias: 0, discCount: 0, asistCount: 0 };
+                const cat = clasificarTipoIncidencia(x.tipoDoc);
+                if (cat === "MEDICO") {
+                    peersMap[pid].medCount++;
+                    peersMap[pid].medDias += (Number(x.dias) || 1);
+                } else if (cat === "DISCIPLINARIO") {
+                    peersMap[pid].discCount++;
+                } else if (cat === "ASISTENCIA") {
+                    peersMap[pid].asistCount++;
+                }
+            });
+
+            const peers = Object.values(peersMap);
+            const totalSedeStaff = Math.max(1, peers.length);
+            const sedeMedDias = peers.reduce((s, p) => s + p.medDias, 0);
+            const sedeMedEventos = peers.reduce((s, p) => s + p.medCount, 0);
+            const sedeDiscTotal = peers.reduce((s, p) => s + p.discCount, 0);
+            const sedeAsistTotal = peers.reduce((s, p) => s + p.asistCount, 0);
+
+            const byMed = [...peers].sort((a, b) => (b.medDias - a.medDias) || (b.medCount - a.medCount));
+            const medRank = resumen.medicosCount > 0 ? (byMed.findIndex(p => p.id === pidTarget) + 1) : 0;
+            const medPromDias = sedeMedDias / totalSedeStaff;
+            const medSharePct = sedeMedDias > 0 ? Math.round((resumen.medicosDias / sedeMedDias) * 100) : 0;
+            let medNivel = "NORMAL";
+            let medEtiqueta = "Sin recurrencia médica destacada";
+            if (resumen.medicosCount === 0) {
+                medNivel = "OPTIMO"; medEtiqueta = "Sin descansos médicos en el periodo";
+            } else if ((medRank === 1 && resumen.medicosDias >= 2) || (medPromDias > 0 && resumen.medicosDias >= medPromDias * 1.8)) {
+                medNivel = "ALTO"; medEtiqueta = medRank === 1 ? "Mayor incidencia médica en su sede" : "Alta recurrencia médica en sede";
+            } else if (resumen.medicosDias > medPromDias) {
+                medNivel = "MEDIO"; medEtiqueta = "Por encima del promedio de su sede";
+            } else {
+                medNivel = "NORMAL"; medEtiqueta = "Dentro del promedio de su sede";
+            }
+
+            const byDisc = [...peers].sort((a, b) => b.discCount - a.discCount);
+            const discRank = resumen.disciplinariosCount > 0 ? (byDisc.findIndex(p => p.id === pidTarget) + 1) : 0;
+            const discProm = sedeDiscTotal / totalSedeStaff;
+            const discSharePct = sedeDiscTotal > 0 ? Math.round((resumen.disciplinariosCount / sedeDiscTotal) * 100) : 0;
+            let discNivel = "OPTIMO";
+            let discEtiqueta = "Sin memos ni sanciones en el periodo";
+            if (resumen.disciplinariosCount > 0) {
+                if ((discRank === 1 && resumen.disciplinariosCount >= 2) || (discProm > 0 && resumen.disciplinariosCount >= discProm * 1.8)) {
+                    discNivel = "ALTO"; discEtiqueta = discRank === 1 ? "Mayor carga disciplinaria en sede" : "Alta recurrencia de memos en sede";
+                } else if (resumen.disciplinariosCount > discProm) {
+                    discNivel = "MEDIO"; discEtiqueta = "Sobre el promedio de memos en sede";
+                } else {
+                    discNivel = "NORMAL"; discEtiqueta = "Dentro del promedio de su sede";
+                }
+            }
+
+            // Años disponibles del colaborador
+            const yearsSet = new Set([String(curYear)]);
+            (allIncidencias || []).filter(x => String(x.postulanteId) === pidTarget).forEach(x => {
+                const y = String(x.fecha || "").slice(0, 4);
+                if (/^\d{4}$/.test(y)) yearsSet.add(y);
+            });
+            const aniosDisponibles = Array.from(yearsSet).sort().reverse();
+
+            // Serie temporal (MES: últimos 12 meses, ANIO: todos los años)
+            const MESES_CORTO = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+            const buckets = [];
+            if (vistaTemporal === "ANIO") {
+                [...aniosDisponibles].reverse().forEach(y => {
+                    buckets.push({ key: y, label: y, medico: 0, medicoDias: 0, disciplinario: 0, asistencia: 0, otros: 0, total: 0 });
+                });
+            } else {
+                for (let m = 11; m >= 0; m--) {
+                    const dt = new Date(hoy.getFullYear(), hoy.getMonth() - m, 1);
+                    const k = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
+                    buckets.push({ key: k, label: `${MESES_CORTO[dt.getMonth()]} ${String(dt.getFullYear()).slice(2)}`, medico: 0, medicoDias: 0, disciplinario: 0, asistencia: 0, otros: 0, total: 0 });
+                }
+            }
+            const bucketMap = {};
+            buckets.forEach(b => { bucketMap[b.key] = b; });
+            (allIncidencias || []).filter(x => String(x.postulanteId) === pidTarget).forEach(x => {
+                const k = vistaTemporal === "ANIO" ? String(x.fecha || "").slice(0, 4) : String(x.fecha || "").slice(0, 7);
+                const b = bucketMap[k];
+                if (!b) return;
+                const cat = clasificarTipoIncidencia(x.tipoDoc);
+                b.total++;
+                if (cat === "MEDICO") { b.medico++; b.medicoDias += (Number(x.dias) || 1); }
+                else if (cat === "DISCIPLINARIO") b.disciplinario++;
+                else if (cat === "ASISTENCIA") b.asistencia++;
+                else b.otros++;
+            });
+
+            return {
+                resumen,
+                aniosDisponibles,
+                series: buckets,
+                maxBucket: Math.max(1, ...buckets.map(b => b.total)),
+                sedeStats: {
+                    sede: sedeTarget,
+                    totalSedeStaff,
+                    sedeMedDias, sedeMedEventos, medRank, medPromDias, medSharePct, medNivel, medEtiqueta,
+                    sedeDiscTotal, discRank, discProm, discSharePct, discNivel, discEtiqueta,
+                    sedeAsistTotal
+                }
+            };
+        }
+
+        async function exportIncidenciaPDF(inc) {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF("p", "mm", "a4");
+            const logo = await getLogoBase64ForPDF();
+            doc.setFillColor(15, 23, 42); doc.rect(0, 0, 210, 30, "F");
+            doc.setFillColor(89, 180, 71); doc.rect(0, 30, 210, 2.5, "F");
+            if (logo) doc.addImage(logo, "PNG", 14, 4, 16, 21);
+            doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(15);
+            doc.text("CREDIBAN PERÚ S.A.C.", 35, 13);
+            doc.setFont("helvetica", "normal"); doc.setFontSize(9);
+            doc.text("RUC: 20613997360 • Área de Gerencia y Recursos Humanos", 35, 20);
+            doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.setTextColor(15, 23, 42);
+            doc.text(String(inc.tipoDoc || "MEMORÁNDUM").toUpperCase(), 105, 44, { align: "center" });
+            doc.setFontSize(9.5); doc.setFont("helvetica", "normal");
+            let y = 55;
+            const meta = [
+                ["FECHA:", formatDateDisplay(inc.fecha)],
+                ["PARA:", `${inc.nombre} (DNI: ${inc.dni || "-"})`],
+                ["CARGO / AGENCIA:", `${inc.puesto || "-"} — Agencia ${inc.sede || "-"}`],
+                ["ASUNTO:", inc.titulo || "-"],
+                ["NIVEL / CLASIFICACIÓN:", inc.gravedad || "MEDIA"]
+            ];
+            if (Number(inc.dias) > 0 || inc.fechaFin) {
+                const vigTxt = `${Number(inc.dias) || 1} día(s)` + (inc.fechaFin ? ` (del ${formatDateDisplay(inc.fecha)} al ${formatDateDisplay(inc.fechaFin)})` : "");
+                meta.push(["VIGENCIA / DÍAS:", vigTxt]);
+            }
+            meta.forEach(([k, v]) => {
+                doc.setFont("helvetica", "bold"); doc.text(k, 18, y);
+                doc.setFont("helvetica", "normal"); doc.text(String(v), 62, y);
+                y += 7;
+            });
+            doc.setDrawColor(89, 180, 71); doc.line(18, y + 1, 192, y + 1);
+            y += 10;
+            doc.setFont("helvetica", "normal"); doc.setFontSize(10.5);
+            const lines = doc.splitTextToSize(inc.descripcion || "Se deja constancia del presente documento en el expediente laboral del colaborador.", 174);
+            doc.text(lines, 18, y);
+            const signY = Math.max(y + lines.length * 6 + 35, 215);
+            doc.setDrawColor(100, 116, 139);
+            doc.line(22, signY, 88, signY); doc.line(122, signY, 188, signY);
+            doc.setFontSize(8.5); doc.setFont("helvetica", "bold");
+            doc.text("GERENCIA / RR. HH. CREDIBAN", 55, signY + 5, { align: "center" });
+            doc.text("RECIBÍ CONFORME (COLABORADOR)", 155, signY + 5, { align: "center" });
+            doc.setFont("helvetica", "normal");
+            doc.text(`Emitido por: ${inc.registradoPor || "Gerencia"}`, 55, signY + 10, { align: "center" });
+            doc.text(`DNI: ${inc.dni || "________"}`, 155, signY + 10, { align: "center" });
+            doc.save(`${String(inc.tipoDoc || "Documento").replace(/\s+/g, "_")}_${inc.dni || "SN"}_${inc.fecha || ""}.pdf`);
+        }
+
+        function buildSingleThermalHtml(rec, copiaLabel) {
+            const letras = numeroALetrasSoles(rec.monto);
+            const isAnulado = String(rec.estadoRecibo || "EMITIDO").toUpperCase() === "ANULADO";
+            return `
+            <div class="thermal-ticket">
+                ${THERMAL_LOGO_SVG}
+                <div style="text-align:center;font-weight:700;font-size:10.5pt;">CREDIBAN PERU S.A.C.</div>
+                ${isAnulado ? `<div style="border:2px solid #000;text-align:center;font-weight:900;font-size:10pt;padding:2px;margin:3px 0;">*** RECIBO ANULADO ***</div>` : ""}
+                <div style="text-align:center;font-size:8pt;">RUC: 20613997360</div>
+                <div style="text-align:center;font-size:8pt;">AGENCIA: ${escapeHtml(rec.sede)}</div>
+                <div class="thermal-banner">RECIBO DE ${escapeHtml(rec.tipoConcepto)}</div>
+                <div class="thermal-row" style="font-weight:700;font-size:9.5pt;">
+                    <span>NRO:</span><span>${escapeHtml(rec.numeroRecibo)}</span>
+                </div>
+                <div class="thermal-row"><span>FECHA PAGO:</span><span>${escapeHtml(formatDateDisplay(rec.fechaPago))}</span></div>
+                <div class="thermal-row"><span>PERIODO:</span><span>${escapeHtml(rec.periodoMes)}</span></div>
+                <div class="thermal-row"><span>MEDIO:</span><span>${escapeHtml(rec.metodoPago || "Efectivo")}</span></div>
+                <div class="thermal-sep"></div>
+                <div style="font-weight:700;margin-bottom:2px;">BENEFICIARIO / COLABORADOR:</div>
+                <div style="font-weight:700;">${escapeHtml(rec.nombre)}</div>
+                <div class="thermal-row"><span>DNI: ${escapeHtml(rec.dni || "-")}</span><span>${escapeHtml(rec.puesto || "")}</span></div>
+                <div class="thermal-sep"></div>
+                <div style="font-weight:700;">CONCEPTO:</div>
+                <div>${escapeHtml(rec.conceptoDetalle || rec.tipoConcepto)}</div>
+                ${rec.observaciones ? `<div style="margin-top:2px;font-size:8pt;">OBS: ${escapeHtml(rec.observaciones)}</div>` : ""}
+                <div class="thermal-sep"></div>
+                <div class="thermal-row" style="font-weight:700;font-size:11pt;">
+                    <span>TOTAL PAGADO:</span><span>S/ ${Number(rec.monto || 0).toFixed(2)}</span>
+                </div>
+                <div style="font-size:7.5pt;margin-top:3px;">SON: ${escapeHtml(letras)}</div>
+                <div style="font-size:7.5pt;margin-top:4px;">Declaro recibir conforme el importe indicado por el concepto detallado.</div>
+                <div class="thermal-sign-space"></div>
+                <div style="border-top:1px solid #000;text-align:center;padding-top:2px;font-size:8pt;font-weight:700;">
+                    FIRMA Y HUELLA DEL COLABORADOR<br/>DNI: ${escapeHtml(rec.dni || "________")}
+                </div>
+                <div class="thermal-copy-tag">${escapeHtml(copiaLabel)} • Emitido por: ${escapeHtml(rec.emitidoPor || "RRHH")}</div>
+            </div>`;
+        }
+
+        function printThermalReceipt(rec, twoCopies = true) {
+            const mount = document.getElementById("print-mount");
+            if (!mount) return;
+            const c1 = buildSingleThermalHtml(rec, "ORIGINAL - ARCHIVO EMPRESA");
+            const c2 = twoCopies ? `<div class="print-break"></div>` + buildSingleThermalHtml(rec, "COPIA - COLABORADOR") : "";
+            mount.innerHTML = c1 + c2;
+            setTimeout(() => { window.print(); }, 120);
+        }
+
+        async function exportReciboA4PDF(rec) {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF("p", "mm", "a4");
+            const logo = await getLogoBase64ForPDF();
+            const drawHalf = (offsetY, copiaTxt) => {
+                doc.setDrawColor(203, 213, 225);
+                doc.setLineWidth(0.4);
+                doc.roundedRect(12, offsetY, 186, 128, 3, 3);
+                doc.setFillColor(15, 23, 42);
+                doc.rect(12, offsetY, 186, 22, "F");
+                doc.setFillColor(89, 180, 71);
+                doc.rect(12, offsetY + 22, 186, 1.8, "F");
+                if (logo) doc.addImage(logo, "PNG", 16, offsetY + 3, 12, 16);
+                doc.setTextColor(255, 255, 255);
+                doc.setFont("helvetica", "bold"); doc.setFontSize(13);
+                doc.text("CREDIBAN PERÚ S.A.C.", 31, offsetY + 10);
+                doc.setFont("helvetica", "normal"); doc.setFontSize(8.5);
+                doc.text(`RUC: 20613997360 • Agencia: ${rec.sede} • ${copiaTxt}`, 31, offsetY + 16);
+
+                doc.setFillColor(89, 180, 71);
+                doc.roundedRect(136, offsetY + 4, 58, 14, 2, 2, "F");
+                doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(8.5);
+                doc.text(`RECIBO DE ${String(rec.tipoConcepto || "PAGO")}`, 165, offsetY + 9.5, { align: "center" });
+                doc.setFontSize(11);
+                doc.text(`N° ${rec.numeroRecibo}`, 165, offsetY + 15.5, { align: "center" });
+
+                doc.setTextColor(15, 23, 42); doc.setFontSize(9.5);
+                let y = offsetY + 32;
+                doc.setFont("helvetica", "bold"); doc.text("COLABORADOR:", 18, y);
+                doc.setFont("helvetica", "normal"); doc.text(`${rec.nombre}   (DNI: ${rec.dni || "-"})`, 50, y);
+                y += 7;
+                doc.setFont("helvetica", "bold"); doc.text("CARGO / SEDE:", 18, y);
+                doc.setFont("helvetica", "normal"); doc.text(`${rec.puesto || "-"} — Agencia ${rec.sede}`, 50, y);
+                doc.setFont("helvetica", "bold"); doc.text("FECHA PAGO:", 135, y);
+                doc.setFont("helvetica", "normal"); doc.text(formatDateDisplay(rec.fechaPago), 162, y);
+                y += 7;
+                doc.setFont("helvetica", "bold"); doc.text("PERIODO:", 18, y);
+                doc.setFont("helvetica", "normal"); doc.text(String(rec.periodoMes || "-"), 50, y);
+                doc.setFont("helvetica", "bold"); doc.text("MEDIO PAGO:", 135, y);
+                doc.setFont("helvetica", "normal"); doc.text(String(rec.metodoPago || "Efectivo"), 162, y);
+
+                y += 8;
+                doc.setFillColor(240, 253, 244); doc.setDrawColor(89, 180, 71);
+                doc.roundedRect(18, y, 174, 22, 2, 2, "FD");
+                doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(27, 67, 50);
+                doc.text(`CONCEPTO: ${rec.conceptoDetalle || rec.tipoConcepto}`, 22, y + 7);
+                doc.setFontSize(13); doc.text(`TOTAL: S/ ${Number(rec.monto || 0).toFixed(2)}`, 188, y + 9, { align: "right" });
+                doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(30, 41, 59);
+                doc.text(`SON: ${numeroALetrasSoles(rec.monto)}`, 22, y + 14);
+                if (rec.observaciones) doc.text(`Obs: ${String(rec.observaciones).slice(0, 95)}`, 22, y + 19.5);
+
+                const signY = offsetY + 114;
+                doc.setDrawColor(100, 116, 139);
+                doc.line(24, signY, 92, signY);
+                doc.line(118, signY, 186, signY);
+                doc.setFontSize(8); doc.setFont("helvetica", "bold"); doc.setTextColor(15, 23, 42);
+                doc.text("RECIBÍ CONFORME (COLABORADOR)", 58, signY + 4.5, { align: "center" });
+                doc.setFont("helvetica", "normal"); doc.text(`DNI: ${rec.dni || "________"}`, 58, signY + 8.5, { align: "center" });
+                doc.setFont("helvetica", "bold");
+                doc.text("AUTORIZADO / CAJA CREDIBAN", 152, signY + 4.5, { align: "center" });
+                doc.setFont("helvetica", "normal"); doc.text(`Emitido por: ${rec.emitidoPor || "RRHH"}`, 152, signY + 8.5, { align: "center" });
+            };
+            drawHalf(12, "ORIGINAL EMPRESA");
+            doc.setDrawColor(148, 163, 184); doc.setLineDashPattern([2, 2], 0);
+            doc.line(10, 148, 200, 148);
+            doc.setLineDashPattern([], 0);
+            drawHalf(156, "COPIA COLABORADOR");
+            doc.save(`Recibo_${rec.numeroRecibo}_${String(rec.nombre || "").replace(/\s+/g, "_")}.pdf`);
         }
 
         // ============================================================================
@@ -415,7 +930,14 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
             const celular = celM ? celM[1] : "";
             const nm = fullText.match(/(?:NOMBRES?\s+Y\s+APELLIDOS?|APELLIDOS?\s+Y\s+NOMBRES?|TRABAJADOR)\s*[:\-]\s*([A-ZÁÉÍÓÚÑ][A-Za-záéíóúñÁÉÍÓÚÑ\s]{5,50})/i);
             const nombre = nm ? nm[1].trim().toUpperCase() : cleanName.replace(/\d+/g, "").trim().toUpperCase();
-            const puestoSugerido = /\b(CAJERO|CAJERA|VENTANILLA|CAJA)\b/i.test(fullText) ? "Caja" : "Asesor";
+            const puestoSugerido = /\b(JEFE\s+ZONAL)\b/i.test(fullText) ? "Jefe Zonal"
+                : /\b(ADMINISTRADOR|ADMINISTRADORA)\b/i.test(fullText) ? "Administradora"
+                : /\b(COBRANZA|COBRANZAS)\b/i.test(fullText) ? "Cobranza"
+                : /\b(LIMPIEZA)\b/i.test(fullText) ? "Limpieza"
+                : /\b(SOPORTE|SISTEMAS|TI)\b/i.test(fullText) ? "Soporte de Sistemas"
+                : /\b(LEGAL|ABOGAD)\b/i.test(fullText) ? "Legal"
+                : /\b(CONTABLE|CONTADOR|CONTABILIDAD)\b/i.test(fullText) ? "Contable"
+                : /\b(CAJERO|CAJERA|VENTANILLA|CAJA)\b/i.test(fullText) ? "Caja" : "Asesor";
             const sueldoM = fullText.match(/(?:remuneraci[óo]n|sueldo|b[áa]sico)[^S\d]{1,35}(?:S\/\.?)?\s*(\d{1,2}[,\.]?\d{3}|\d{3,4})/i);
             const sueldoExtraido = sueldoM ? sueldoM[1].replace(/,/g, "") : String(currentRmv || 1230);
             const dates = (fullText.match(/\b(\d{1,2}\s+de\s+[a-záéíóú]+\s+(?:de|del)\s+20\d{2}|\d{1,2}[\/\-]\d{1,2}[\/\-]20\d{2}|20\d{2}-\d{2}-\d{2})\b/gi) || []).map(parseSpanishDateToIso).filter(Boolean);
@@ -444,6 +966,7 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
         function LoginScreen({ onLoginSuccess, initialNotice = "" }) {
             const [usuario, setUsuario] = React.useState("");
             const [clave, setClave] = React.useState("");
+            const [rememberMe, setRememberMe] = React.useState(true);
             const [showPass, setShowPass] = React.useState(false);
             const [loading, setLoading] = React.useState(false);
             const [error, setError] = React.useState(initialNotice || "");
@@ -454,7 +977,7 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                 setLoading(true);
                 try {
                     const resp = await apiPost("login", { usuario: usuario.trim(), clave: clave.trim() });
-                    if (resp && resp.status === "ok" && resp.sessionToken) onLoginSuccess(resp.sessionToken, resp.user);
+                    if (resp && resp.status === "ok" && resp.sessionToken) onLoginSuccess(resp, rememberMe);
                     else setError(resp?.message || "Acceso denegado.");
                 } catch (err) { setError("Error de red al conectar con el servidor CREDIBAN."); }
                 finally { setLoading(false); }
@@ -465,7 +988,7 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                     <div className="mb-6"><OfficialLogo darkBg={true} /></div>
                     <div className="bg-white/10 backdrop-blur-xl w-full max-w-md rounded-3xl shadow-2xl p-7 border border-white/20 border-t-8 border-t-[#59B447]">
                         <div className="text-center mb-6">
-                            <span className="inline-block bg-[#59B447]/20 border border-[#59B447]/50 text-emerald-300 text-[11px] font-extrabold px-3.5 py-1 rounded-full uppercase mb-2">Expediente Único v3.0 • Anti-Fuerza Bruta</span>
+                            <span className="inline-block bg-[#59B447]/20 border border-[#59B447]/50 text-emerald-300 text-[11px] font-extrabold px-3.5 py-1 rounded-full uppercase mb-2">Expediente Único v3.2 • Producción Segura</span>
                             <h2 className="text-xl font-black text-white uppercase">Gestión de Personal y Planilla</h2>
                             <p className="text-xs text-slate-300 mt-1">Validación en vivo contra Script Maestro</p>
                         </div>
@@ -481,9 +1004,13 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                                     <button type="button" onClick={() => setShowPass(!showPass)} className="absolute inset-y-0 right-0 px-3.5 text-xs font-bold text-slate-300">{showPass ? "Ocultar" : "Ver"}</button>
                                 </div>
                             </div>
+                            <label className="flex items-center gap-2.5 text-xs font-bold text-slate-200 cursor-pointer select-none bg-slate-900/50 px-3 py-2.5 rounded-xl border border-slate-700">
+                                <input type="checkbox" checked={rememberMe} onChange={e => setRememberMe(e.target.checked)} className="w-4 h-4 accent-[#59B447] rounded" />
+                                <span>Recordar inicio de sesión en este equipo</span>
+                            </label>
                             {error && <div className="bg-red-500/20 text-red-100 text-xs font-bold p-3 rounded-xl border border-red-400/50 text-center">{error}</div>}
                             <button type="submit" disabled={loading} className="w-full bg-[#59B447] hover:bg-[#4a9c3a] text-white font-black py-3.5 rounded-2xl shadow-lg text-sm uppercase disabled:opacity-60">
-                                {loading ? "Verificando acceso..." : "Ingresar al Sistema"}
+                                {loading ? "Ingresando y cargando datos..." : "Ingresar al Sistema"}
                             </button>
                         </form>
                     </div>
@@ -494,6 +1021,54 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
         // ============================================================================
         // 6. APLICACIÓN PRINCIPAL v3.0
         // ============================================================================
+        function AvatarFoto({ nombre, fotoUrl, size = "md" }) {
+            const [srcIdx, setSrcIdx] = React.useState(0);
+            React.useEffect(() => { setSrcIdx(0); }, [fotoUrl]);
+            const candidateUrls = React.useMemo(() => {
+                const raw = String(fotoUrl || "").trim();
+                if (!raw) return [];
+                const list = [raw];
+                const m = raw.match(/[?&]id=([a-zA-Z0-9_-]+)/) || raw.match(/\/d\/([a-zA-Z0-9_-]+)/);
+                if (m && m[1]) {
+                    const lh3 = `https://lh3.googleusercontent.com/d/${m[1]}=w200`;
+                    const thumb = `https://drive.google.com/thumbnail?id=${m[1]}&sz=w200`;
+                    if (!list.includes(lh3)) list.push(lh3);
+                    if (!list.includes(thumb)) list.push(thumb);
+                }
+                return list;
+            }, [fotoUrl]);
+            const activeUrl = candidateUrls[srcIdx] || "";
+            const dims = size === "lg" ? "w-12 h-12 text-sm" : size === "sm" ? "w-8 h-8 text-[10px]" : "w-9 h-9 text-xs";
+            const parts = String(nombre || "?").trim().split(/\s+/).filter(Boolean);
+            const initials = parts.length >= 2 ? (parts[0][0] + parts[1][0]).toUpperCase() : String(nombre || "?").slice(0, 2).toUpperCase();
+            const palette = [
+                "bg-emerald-100 text-emerald-800 border-emerald-300",
+                "bg-sky-100 text-sky-800 border-sky-300",
+                "bg-indigo-100 text-indigo-800 border-indigo-300",
+                "bg-amber-100 text-amber-900 border-amber-300",
+                "bg-purple-100 text-purple-800 border-purple-300"
+            ];
+            let hash = 0;
+            for (let i = 0; i < String(nombre || "").length; i++) hash = ((hash << 5) - hash) + String(nombre).charCodeAt(i);
+            const colorCls = palette[Math.abs(hash) % palette.length];
+            if (activeUrl) {
+                return (
+                    <img
+                        src={activeUrl}
+                        alt={nombre || "Colaborador"}
+                        referrerPolicy="no-referrer"
+                        onError={() => setSrcIdx(prev => prev + 1)}
+                        className={`${dims} rounded-full object-cover shrink-0 border-2 border-[#59B447]/60 shadow-sm bg-slate-200`}
+                    />
+                );
+            }
+            return (
+                <div title={nombre} className={`${dims} rounded-full shrink-0 border font-black flex items-center justify-center shadow-sm ${colorCls}`}>
+                    {initials}
+                </div>
+            );
+        }
+
         function App() {
             const [sessionToken, setSessionToken] = React.useState(() => { try { return JSON.parse(safeStorage.get(STORAGE_SESSION_KEY) || "null")?.sessionToken || ""; } catch (e) { return ""; } });
             const [currentUser, setCurrentUser] = React.useState(() => { try { return JSON.parse(safeStorage.get(STORAGE_SESSION_KEY) || "null")?.user || null; } catch (e) { return null; } });
@@ -513,16 +1088,73 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
             }, []);
 
             // Datos del servidor
+            const skipInitialLoadRef = React.useRef(false);
             const [records, setRecords] = React.useState([]);
+            const [recibos, setRecibos] = React.useState([]);
+            const [incidencias, setIncidencias] = React.useState([]);
+            const [sedesContactos, setSedesContactos] = React.useState({});
+            const [recordatorios, setRecordatorios] = React.useState([]);
             const [usersDir, setUsersDir] = React.useState([]);
+            const blobCacheRef = React.useRef({});
+            const [anularTarget, setAnularTarget] = React.useState(null);
+            const [anularMotivo, setAnularMotivo] = React.useState("");
+            const [incForm, setIncForm] = React.useState({
+                fecha: new Date().toISOString().slice(0, 10), fechaFin: "", dias: "",
+                tipoDoc: "Memorándum", gravedad: "MEDIA", titulo: "", descripcion: ""
+            });
+            const [incFile, setIncFile] = React.useState(null);
+            const [incPeriodo, setIncPeriodo] = React.useState("ALL");
+            const [incVista, setIncVista] = React.useState("MES");
+            const [incFiltroTipo, setIncFiltroTipo] = React.useState("ALL");
+            const [sedesSyncSource, setSedesSyncSource] = React.useState("LOCAL");
             const [folders, setFolders] = React.useState([]);
-            const [agencias, setAgencias] = React.useState(DEFAULT_AGENCIAS);
+            const [agenciasConfig, setAgenciasConfig] = React.useState(DEFAULT_AGENCIAS_OBJ);
+            const agencias = React.useMemo(() => {
+                const act = (agenciasConfig || []).filter(a => a.activa !== false).map(a => a.nombre);
+                return act.length ? act : DEFAULT_AGENCIAS;
+            }, [agenciasConfig]);
             const [delegationMap, setDelegationMap] = React.useState({});
             const [normativa, setNormativa] = React.useState(DEFAULT_NORMATIVA_PERU);
             const [pinnedTemplate, setPinnedTemplate] = React.useState(null);
             const [waTemplates, setWaTemplates] = React.useState(DEFAULT_WA_TEMPLATES);
             const [ultimosLogs, setUltimosLogs] = React.useState([]);
             const [syncStatus, setSyncStatus] = React.useState("Listo");
+            const [openRowMenuId, setOpenRowMenuId] = React.useState(null);
+            const [newAgencyPrefix, setNewAgencyPrefix] = React.useState("");
+            const [privateDocState, setPrivateDocState] = React.useState({ loading: false, blobUrl: "", mimeType: "", fileName: "", error: "", driveId: "" });
+
+            React.useEffect(() => {
+                if (!openRowMenuId) return;
+                const onKey = (e) => { if (e.key === "Escape") setOpenRowMenuId(null); };
+                const onClick = (e) => { if (!e.target.closest("[data-row-menu]")) setOpenRowMenuId(null); };
+                document.addEventListener("keydown", onKey);
+                document.addEventListener("mousedown", onClick);
+                return () => { document.removeEventListener("keydown", onKey); document.removeEventListener("mousedown", onClick); };
+            }, [openRowMenuId]);
+
+            // Estado Pagos y Recibos
+            const currentYm = new Date().toISOString().slice(0, 7);
+            const [receiptForm, setReceiptForm] = React.useState({
+                postulanteId: "", dni: "", nombre: "", puesto: "Asesor", sede: "HUACHO",
+                tipoConcepto: "MOVILIDAD", conceptoDetalle: "Movilidad Mensual",
+                periodoMes: currentYm, fechaPago: new Date().toISOString().slice(0, 10),
+                monto: "", metodoPago: METODOS_PAGO_RECIBO[0], observaciones: ""
+            });
+            const [recTwoCopies, setRecTwoCopies] = React.useState(true);
+            const [recFilterSede, setRecFilterSede] = React.useState("TODAS");
+            const [recFilterTipo, setRecFilterTipo] = React.useState("TODOS");
+            const [recFilterMes, setRecFilterMes] = React.useState("");
+            const [recSearch, setRecSearch] = React.useState("");
+            const [lastReceipt, setLastReceipt] = React.useState(null);
+
+            // Estado Recordatorios Personalizados
+            const [remForm, setRemForm] = React.useState({
+                fecha: new Date().toISOString().slice(0, 10), titulo: "", sede: "TODAS", prioridad: "NORMAL"
+            });
+
+            // Destinatario WhatsApp (Colaborador vs Responsable de Sede)
+            const [waRecipientPhone, setWaRecipientPhone] = React.useState("");
+            const [waRecipientLabel, setWaRecipientLabel] = React.useState("");
 
             const legalAsigMonto = React.useMemo(() => Number((Number(normativa.rmv || 1230) * 0.10).toFixed(2)), [normativa.rmv]);
 
@@ -606,6 +1238,35 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                 return resp;
             }, [sessionToken, forceLogout]);
 
+            const hydrateDashboardFromPayload = React.useCallback((resp, tk, rememberOverride = null) => {
+                setRecords(Array.isArray(resp.postulantes) ? resp.postulantes : []);
+                setRecibos(Array.isArray(resp.recibos) ? resp.recibos : []);
+                setIncidencias(Array.isArray(resp.incidencias) ? resp.incidencias : []);
+                setSedesContactos(resp.sedesContactos && typeof resp.sedesContactos === "object" ? resp.sedesContactos : {});
+                setRecordatorios(Array.isArray(resp.recordatorios) ? resp.recordatorios : []);
+                setUsersDir(Array.isArray(resp.usuarios) ? resp.usuarios : []);
+                setFolders(Array.isArray(resp.carpetas) ? resp.carpetas : []);
+                setUltimosLogs(Array.isArray(resp.ultimosLogs) ? resp.ultimosLogs : []);
+                if (resp.user) {
+                    setCurrentUser(resp.user);
+                    const rem = rememberOverride !== null ? rememberOverride : safeStorage.isRemembered(STORAGE_SESSION_KEY);
+                    safeStorage.setSession(STORAGE_SESSION_KEY, JSON.stringify({ sessionToken: tk, user: resp.user }), rem);
+                }
+                if (resp.config) {
+                    if (resp.config.sedesSyncSource) setSedesSyncSource(resp.config.sedesSyncSource);
+                    if (Array.isArray(resp.config.agenciasConfig) && resp.config.agenciasConfig.length) {
+                        setAgenciasConfig(resp.config.agenciasConfig);
+                    } else if (Array.isArray(resp.config.agencias) && resp.config.agencias.length) {
+                        setAgenciasConfig(resp.config.agencias.map(n => ({ nombre: n, prefijo: String(n).slice(0, 3).toUpperCase(), activa: true })));
+                    }
+                    if (resp.config.delegationMap) setDelegationMap(resp.config.delegationMap);
+                    if (resp.config.plantillaOficial) setPinnedTemplate(resp.config.plantillaOficial);
+                    if (Array.isArray(resp.config.waTemplates) && resp.config.waTemplates.length) setWaTemplates(resp.config.waTemplates);
+                    if (resp.config.normativaPeru) setNormativa({ ...DEFAULT_NORMATIVA_PERU, ...resp.config.normativaPeru });
+                }
+                setSyncStatus("En línea");
+            }, []);
+
             const loadDashboardData = React.useCallback(async (tkOverride = null, silent = false) => {
                 const tk = tkOverride || sessionToken; if (!tk) return;
                 if (!silent) setSyncStatus("Sincronizando...");
@@ -613,27 +1274,15 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                     const resp = await callSecureApi("getDashboardData", {}, tk);
                     if (!resp) return;
                     if (resp.status === "ok") {
-                        setRecords(Array.isArray(resp.postulantes) ? resp.postulantes : []);
-                        setUsersDir(Array.isArray(resp.usuarios) ? resp.usuarios : []);
-                        setFolders(Array.isArray(resp.carpetas) ? resp.carpetas : []);
-                        setUltimosLogs(Array.isArray(resp.ultimosLogs) ? resp.ultimosLogs : []);
-                        if (resp.user) {
-                            setCurrentUser(resp.user);
-                            safeStorage.set(STORAGE_SESSION_KEY, JSON.stringify({ sessionToken: tk, user: resp.user }));
-                        }
-                        if (resp.config) {
-                            if (Array.isArray(resp.config.agencias)) setAgencias(resp.config.agencias);
-                            if (resp.config.delegationMap) setDelegationMap(resp.config.delegationMap);
-                            if (resp.config.plantillaOficial) setPinnedTemplate(resp.config.plantillaOficial);
-                            if (Array.isArray(resp.config.waTemplates) && resp.config.waTemplates.length) setWaTemplates(resp.config.waTemplates);
-                            if (resp.config.normativaPeru) setNormativa({ ...DEFAULT_NORMATIVA_PERU, ...resp.config.normativaPeru });
-                        }
-                        setSyncStatus("En línea");
+                        hydrateDashboardFromPayload(resp, tk);
                     } else { setSyncStatus("Error"); if (!silent) showToast(resp.message || "Error cargando.", "error"); }
                 } catch (e) { setSyncStatus("Sin red"); if (!silent) showToast("Error de conexión.", "error"); }
-            }, [sessionToken, callSecureApi, showToast]);
+            }, [sessionToken, callSecureApi, showToast, hydrateDashboardFromPayload]);
 
-            React.useEffect(() => { if (sessionToken) loadDashboardData(sessionToken, false); }, [sessionToken]);
+            React.useEffect(() => {
+                if (skipInitialLoadRef.current) { skipInitialLoadRef.current = false; return; }
+                if (sessionToken) loadDashboardData(sessionToken, false);
+            }, [sessionToken]);
             React.useEffect(() => {
                 if (!sessionToken) return;
                 const check = async () => { try { await callSecureApi("validateSession", { forceRefresh: false }); } catch (e) {} };
@@ -642,7 +1291,52 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                 const t = setInterval(check, 60000);
                 return () => { document.removeEventListener("visibilitychange", onVis); clearInterval(t); };
             }, [sessionToken, callSecureApi]);
-            React.useEffect(() => { safeStorage.set(STORAGE_THEME_KEY, darkMode ? "1" : "0"); }, [darkMode]);
+            const loadPrivateDriveBlob = React.useCallback(async (person) => {
+                const c = person?.notasRubros?.ficha?.contrato || {};
+                const dId = c.driveContratoId || (String(c.urlContratoPreview || "").match(/\/d\/([a-zA-Z0-9_-]+)/)?.[1] || "");
+                if (!dId) return;
+                if (blobCacheRef.current[dId]) {
+                    setPrivateDocState({ loading: false, ...blobCacheRef.current[dId], error: "", driveId: dId });
+                    return;
+                }
+                setPrivateDocState({ loading: true, blobUrl: "", mimeType: "", fileName: c.nombreArchivoContrato || "Contrato.pdf", error: "", driveId: dId });
+                try {
+                    const r = await callSecureApi("getDriveFileBlob", { driveId: dId, postulanteId: person.id });
+                    if (r && r.status === "ok" && r.base64) {
+                        const bin = atob(r.base64);
+                        const bytes = new Uint8Array(bin.length);
+                        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                        const blob = new Blob([bytes], { type: r.mimeType || "application/pdf" });
+                        const blobUrl = URL.createObjectURL(blob);
+                        const entry = { blobUrl, mimeType: r.mimeType || "application/pdf", fileName: r.fileName || c.nombreArchivoContrato || "Contrato.pdf" };
+                        blobCacheRef.current[dId] = entry;
+                        setPrivateDocState({ loading: false, ...entry, error: "", driveId: dId });
+                    } else {
+                        setPrivateDocState({ loading: false, blobUrl: "", mimeType: "", fileName: "", error: r?.message || "No se pudo cargar vista privada.", driveId: dId });
+                    }
+                } catch (err) {
+                    setPrivateDocState({ loading: false, blobUrl: "", mimeType: "", fileName: "", error: "Error de red.", driveId: dId });
+                }
+            }, [callSecureApi]);
+
+            React.useEffect(() => {
+                if (!drawerPerson || drawerTab !== "CONTRATO") {
+                    setPrivateDocState({ loading: false, blobUrl: "", mimeType: "", fileName: "", error: "", driveId: "" });
+                    return;
+                }
+                const c = drawerPerson.notasRubros?.ficha?.contrato || {};
+                const dId = c.driveContratoId || (String(c.urlContratoPreview || "").match(/\/d\/([a-zA-Z0-9_-]+)/)?.[1] || "");
+                if (dId && blobCacheRef.current[dId]) {
+                    setPrivateDocState({ loading: false, ...blobCacheRef.current[dId], error: "", driveId: dId });
+                } else {
+                    setPrivateDocState({ loading: false, blobUrl: "", mimeType: "", fileName: c.nombreArchivoContrato || "Contrato.pdf", error: "", driveId: dId });
+                }
+            }, [drawerPerson?.id, drawerTab]);
+
+            React.useEffect(() => {
+                safeStorage.set(STORAGE_THEME_KEY, darkMode ? "1" : "0");
+                document.documentElement.classList.toggle("dark", darkMode);
+            }, [darkMode]);
             React.useEffect(() => { safeStorage.set(STORAGE_VIEW_KEY, viewMode); }, [viewMode]);
 
             // ====================================================================
@@ -673,6 +1367,186 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
             const filteredActivos = React.useMemo(() => filterCommon(activosList, true), [activosList, searchQ, filterSede, filterPuesto, filterAlerta]);
             const filteredCesados = React.useMemo(() => filterCommon(cesadosList, false), [cesadosList, searchQ, filterSede, filterPuesto]);
             const urgentesCount = React.useMemo(() => activosList.filter(p => ["VENCIDO", "URGENTE"].includes(getContractStatusInfo(p.notasRubros?.ficha?.contrato).code)).length, [activosList]);
+
+            // Alarma automática de Movilidad pendiente del mes actual
+            const pendingMobilityList = React.useMemo(() => {
+                const paidThisMonthIds = new Set(
+                    recibos
+                        .filter(r => String(r.estadoRecibo || "EMITIDO").toUpperCase() !== "ANULADO" && String(r.tipoConcepto || "").toUpperCase().includes("MOVIL") && String(r.periodoMes || "") === currentYm)
+                        .map(r => String(r.postulanteId || r.dni || "").trim())
+                );
+                return activosList.filter(p => {
+                    const mov = Number(p.notasRubros?.ficha?.contrato?.movilidadMonto || 0);
+                    if (mov <= 0) return false;
+                    return !paidThisMonthIds.has(String(p.id).trim()) && !paidThisMonthIds.has(String(p.dni).trim());
+                });
+            }, [activosList, recibos, currentYm]);
+
+            // Colaboradores con datos críticos faltantes (Subsanación)
+            const missingDataList = React.useMemo(() => {
+                return activosList
+                    .map(p => ({ person: p, missing: getMissingItems(p) }))
+                    .filter(item => item.missing.length > 0);
+            }, [activosList]);
+
+            const pendingCustomRems = React.useMemo(() => recordatorios.filter(r => String(r.estado).toUpperCase() !== "COMPLETADO"), [recordatorios]);
+            const totalRemindersBadge = urgentesCount + pendingMobilityList.length + missingDataList.length + pendingCustomRems.length;
+
+            // Recibos filtrados
+            const filteredRecibos = React.useMemo(() => {
+                const q = recSearch.toLowerCase().trim();
+                return recibos.filter(r => {
+                    if (recFilterSede !== "TODAS" && r.sede !== recFilterSede) return false;
+                    if (recFilterTipo !== "TODOS" && !String(r.tipoConcepto).toUpperCase().includes(recFilterTipo)) return false;
+                    if (recFilterMes && String(r.periodoMes) !== recFilterMes) return false;
+                    if (q && !(String(r.nombre).toLowerCase().includes(q) || String(r.numeroRecibo).toLowerCase().includes(q) || String(r.dni).includes(q) || String(r.conceptoDetalle).toLowerCase().includes(q))) return false;
+                    return true;
+                });
+            }, [recibos, recFilterSede, recFilterTipo, recFilterMes, recSearch]);
+
+            // Prefijo y correlativo estimado para vista previa en vivo
+            const previewReceiptObj = React.useMemo(() => {
+                const agObj = (agenciasConfig || []).find(a => a.nombre === receiptForm.sede);
+                const prefSede = agObj?.prefijo || String(receiptForm.sede || "HUA").slice(0, 3).toUpperCase();
+                const prefTipo = (TIPOS_RECIBO.find(t => t.id === receiptForm.tipoConcepto) || { pref: "INC" }).pref;
+                const serie = `${prefSede}-${prefTipo}-`;
+                let maxN = 0;
+                recibos.forEach(r => {
+                    const numStr = String(r.numeroRecibo || "").toUpperCase();
+                    if (numStr.startsWith(serie)) {
+                        const n = parseInt(numStr.slice(serie.length), 10);
+                        if (!isNaN(n) && n > maxN) maxN = n;
+                    }
+                });
+                const nextNum = `${serie}${String(maxN + 1).padStart(3, "0")}`;
+                return {
+                    ...receiptForm,
+                    numeroRecibo: nextNum,
+                    emitidoPor: currentUser?.usuario || "RRHH"
+                };
+            }, [receiptForm, agenciasConfig, recibos, currentUser]);
+
+            const getBestSedeContact = (sede) => {
+                const list = sedesContactos[String(sede || "").toUpperCase()] || [];
+                const preferred = list.find(u => /admin|cajer|jefe|encarg/i.test(u.cargo || "")) || list[0];
+                if (preferred) return { phone: preferred.celular, label: `Encargado Sede ${sede} (${preferred.usuario} - ${preferred.cargo})` };
+                const fallback = usersDir.find(u => u.sede === sede && u.celular) || activosList.find(a => a.sede === sede && a.celular && /administradora|jefe zonal|caja/i.test(a.puesto || ""));
+                if (fallback) return { phone: fallback.celular, label: `Encargado Sede ${sede} (${fallback.usuario || fallback.nombre})` };
+                return { phone: "", label: `Encargado de Agencia ${sede} (ingresa el número de la sede)` };
+            };
+
+            const openSubsanacionWa = (person) => {
+                const missing = getMissingItems(person);
+                const contact = getBestSedeContact(person.sede);
+                const msg = `${getDynamicGreeting()}, les escribe Gerencia CREDIBAN. Se informa a la persona encargada de Agencia ${person.sede} que el registro de contrato de ${person.nombre} (DNI ${person.dni}) presenta los siguientes puntos por subsanar:\n- ${missing.join("\n- ")}\n\nPor favor regularizar y confirmar por este medio.`;
+                setWaTarget(person);
+                setWaTplId("subsanacion");
+                setWaText(msg);
+                setWaRecipientPhone(contact.phone);
+                setWaRecipientLabel(contact.label);
+            };
+
+            const openConsolidatedSedeWa = (sede) => {
+                const items = missingDataList.filter(x => x.person.sede === sede);
+                if (!items.length) return;
+                const contact = getBestSedeContact(sede);
+                const detalle = items.map((x, idx) => `${idx + 1}. ${x.person.nombre} (DNI ${x.person.dni}): ${x.missing.join(", ")}`).join("\n");
+                const msg = `${getDynamicGreeting()}, les escribe Gerencia CREDIBAN. Se informa a la persona encargada de Agencia ${sede} el resumen consolidado de puntos por subsanar en el registro de contratos (${items.length} expedientes):\n\n${detalle}\n\nPor favor regularizar a la brevedad y confirmar.`;
+                setWaTarget({ id: `SEDE_${sede}`, nombre: `CONSOLIDADO AGENCIA ${sede}`, sede, dni: "", celular: contact.phone, puesto: "Agencia" });
+                setWaTplId("subsanacion");
+                setWaText(msg);
+                setWaRecipientPhone(contact.phone);
+                setWaRecipientLabel(contact.label);
+            };
+
+            const missingBySede = React.useMemo(() => {
+                const map = {};
+                missingDataList.forEach(item => {
+                    const s = item.person.sede || "SIN SEDE";
+                    if (!map[s]) map[s] = [];
+                    map[s].push(item);
+                });
+                return map;
+            }, [missingDataList]);
+
+            const handleAnularReciboConfirm = async (e) => {
+                e.preventDefault();
+                if (!anularTarget || anularMotivo.trim().length < 4) { showToast("Ingresa el motivo de anulación.", "error"); return; }
+                setBusyStep("Anulando recibo...");
+                try {
+                    const r = await callSecureApi("anularRecibo", { reciboId: anularTarget.reciboId, motivo: anularMotivo.trim() });
+                    if (r && r.status === "ok") {
+                        setRecibos(prev => prev.map(x => x.reciboId === anularTarget.reciboId ? { ...x, estadoRecibo: "ANULADO", motivoAnulacion: anularMotivo.trim(), anuladoPor: currentUser.usuario } : x));
+                        setAnularTarget(null); setAnularMotivo("");
+                        showToast(`Recibo ${anularTarget.numeroRecibo} anulado correctamente.`);
+                    } else if (r) showToast(r.message || "Error al anular.", "error");
+                } finally { setBusyStep(""); }
+            };
+
+            const handleSaveIncidenciaSubmit = async (e) => {
+                e.preventDefault();
+                if (!drawerPerson || !incForm.titulo.trim()) return;
+                setBusyStep("Registrando documento en expediente...");
+                try {
+                    const payload = {
+                        ...incForm, postulanteId: drawerPerson.id, dni: drawerPerson.dni,
+                        nombre: drawerPerson.nombre, puesto: drawerPerson.puesto, sede: drawerPerson.sede
+                    };
+                    if (incFile) {
+                        payload.fileBase64 = await fileToBase64(incFile);
+                        payload.fileName = incFile.name;
+                        payload.fileMimeType = incFile.type || "application/pdf";
+                    }
+                    const r = await callSecureApi("saveIncidencia", { data: payload });
+                    if (r && r.status === "ok" && r.incidencia) {
+                        setIncidencias(prev => [r.incidencia, ...prev]);
+                        setIncForm({ fecha: new Date().toISOString().slice(0, 10), fechaFin: "", dias: "", tipoDoc: "Memorándum", gravedad: "MEDIA", titulo: "", descripcion: "" });
+                        setIncFile(null);
+                        showToast(`${r.incidencia.tipoDoc} registrado en el expediente.`);
+                    } else if (r) showToast(r.message || "Error guardando documento.", "error");
+                } finally { setBusyStep(""); }
+            };
+
+            const openNormalWa = (person, tplId = "entrevista") => {
+                const t = waTemplates.find(x => x.id === tplId) || waTemplates[0];
+                setWaTarget(person);
+                setWaTplId(tplId);
+                setWaText(t.texto);
+                setWaRecipientPhone(person.celular || "");
+                setWaRecipientLabel(`Colaborador (${person.nombre})`);
+            };
+
+            const handleEmitReciboSubmit = async (e) => {
+                e.preventDefault();
+                if (busyStep) return;
+                const montoNum = Number(receiptForm.monto);
+                if (!receiptForm.nombre || isNaN(montoNum) || montoNum <= 0) { showToast("Selecciona colaborador e ingresa un monto mayor a S/ 0.00.", "error"); return; }
+                const clientRequestId = `REC_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+                setBusyStep("Generando recibo correlativo...");
+                try {
+                    const r = await callSecureApi("saveRecibo", { data: { ...receiptForm, monto: montoNum, clientRequestId } });
+                    if (r && r.status === "ok" && r.recibo) {
+                        setRecibos(prev => [r.recibo, ...prev]);
+                        setLastReceipt(r.recibo);
+                        showToast(`Recibo ${r.recibo.numeroRecibo} emitido correctamente.`);
+                        setReceiptForm(prev => ({ ...prev, monto: "", observaciones: "" }));
+                    } else if (r) showToast(r.message || "Error emitiendo recibo.", "error");
+                } finally { setBusyStep(""); }
+            };
+
+            const handleSaveRemSubmit = async (e) => {
+                e.preventDefault();
+                if (!remForm.titulo.trim() || !remForm.fecha) return;
+                setBusyStep("Guardando recordatorio...");
+                try {
+                    const r = await callSecureApi("saveRecordatorio", { data: remForm });
+                    if (r && r.status === "ok") {
+                        setRemForm(prev => ({ ...prev, titulo: "" }));
+                        showToast("Recordatorio guardado.");
+                        await loadDashboardData(null, true);
+                    }
+                } finally { setBusyStep(""); }
+            };
 
             // ====================================================================
             // DASHBOARD GERENCIAL: COSTOS POR AGENCIA Y RANKING AFP/ONP POR MES/RANGO
@@ -1029,14 +1903,19 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                 const c = waTarget.notasRubros?.ficha?.contrato || {};
                 const raw = waText
                     .replace(/\{saludo\}/g, getDynamicGreeting()).replace(/\{nombre\}/g, waTarget.nombre || "")
-                    .replace(/\{puesto\}/g, waTarget.puesto === "Caja" ? "Gestor(a) de Caja" : "Asesor(a) de Créditos")
+                    .replace(/\{puesto\}/g, waTarget.puesto === "Caja" ? "Gestor(a) de Caja" : waTarget.puesto === "Asesor" ? "Asesor(a) de Créditos" : (waTarget.puesto || "Colaborador(a)"))
                     .replace(/\{sede\}/g, waTarget.sede || "").replace(/\{fechaCita\}/g, waFechaCita)
                     .replace(/\{horaCita\}/g, waHoraCita).replace(/\{fechaFinContrato\}/g, formatDateDisplay(c.fechaFin));
                 return waPcClean ? stripEmojisForPC(raw) : raw;
             }, [waTarget, waText, waFechaCita, waHoraCita, waPcClean]);
 
             if (!sessionToken || !currentUser) {
-                return <LoginScreen initialNotice={loginNotice} onLoginSuccess={(tk, u) => { setLoginNotice(""); safeStorage.set(STORAGE_SESSION_KEY, JSON.stringify({ sessionToken: tk, user: u })); setSessionToken(tk); setCurrentUser(u); }} />;
+                return <LoginScreen initialNotice={loginNotice} onLoginSuccess={(resp, rememberMe) => {
+                    setLoginNotice("");
+                    skipInitialLoadRef.current = true;
+                    hydrateDashboardFromPayload(resp, resp.sessionToken, rememberMe);
+                    setSessionToken(resp.sessionToken);
+                }} />;
             }
 
             const perms = currentUser.permisos || { subirCV: true, subirContratos: true, gestionarCeses: currentUser.isManager, verCostos: currentUser.isManager, alcanceGlobal: currentUser.isManager };
@@ -1092,11 +1971,17 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                                     <button onClick={() => setActiveTab("ACTIVOS")} className={`px-3 py-1.5 rounded-xl text-xs font-black ${activeTab === "ACTIVOS" ? "bg-[#59B447] text-white" : "text-slate-300 hover:text-white"}`}>
                                         Personal Activo <span className={`px-1.5 rounded-full text-[10px] ${urgentesCount > 0 ? "bg-red-500 text-white" : "bg-black/25"}`}>{activosList.length}</span>
                                     </button>
+                                    <button onClick={() => setActiveTab("PAGOS")} className={`px-3 py-1.5 rounded-xl text-xs font-black ${activeTab === "PAGOS" ? "bg-[#59B447] text-white" : "text-slate-300 hover:text-white"}`}>
+                                        Pagos y Recibos <span className="bg-black/25 px-1.5 rounded-full text-[10px]">{recibos.length}</span>
+                                    </button>
+                                    <button onClick={() => setActiveTab("RECORDATORIOS")} className={`px-3 py-1.5 rounded-xl text-xs font-black ${activeTab === "RECORDATORIOS" ? "bg-amber-400 text-slate-950" : "text-amber-300 hover:text-white"}`}>
+                                        Recordatorios {totalRemindersBadge > 0 && <span className="bg-red-600 text-white px-1.5 rounded-full text-[10px] ml-0.5">{totalRemindersBadge}</span>}
+                                    </button>
                                     <button onClick={() => setActiveTab("CESADOS")} className={`px-3 py-1.5 rounded-xl text-xs font-black ${activeTab === "CESADOS" ? "bg-[#59B447] text-white" : "text-slate-300 hover:text-white"}`}>
-                                        Ex-Trabajadores <span className="bg-black/25 px-1.5 rounded-full text-[10px]">{cesadosList.length}</span>
+                                        Bajas <span className="bg-black/25 px-1.5 rounded-full text-[10px]">{cesadosList.length}</span>
                                     </button>
                                     {canSeeCosts && (
-                                        <button onClick={() => setActiveTab("DASHBOARD")} className={`px-3 py-1.5 rounded-xl text-xs font-black ${activeTab === "DASHBOARD" ? "bg-amber-400 text-slate-950" : "text-amber-300 hover:text-white"}`}>
+                                        <button onClick={() => setActiveTab("DASHBOARD")} className={`px-3 py-1.5 rounded-xl text-xs font-black ${activeTab === "DASHBOARD" ? "bg-indigo-500 text-white" : "text-indigo-300 hover:text-white"}`}>
                                             Costos y AFP
                                         </button>
                                     )}
@@ -1115,15 +2000,18 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                                                 <button onClick={() => { setConfigMenuOpen(false); setIsDelegModalOpen(true); }} className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 text-xs font-bold">Delegar / Responsable RR. HH.</button>
                                                 <button onClick={() => { setConfigMenuOpen(false); setIsAgencyModalOpen(true); }} className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 text-xs font-bold">Agencias ({agencias.length})</button>
                                                 <button onClick={() => { setConfigMenuOpen(false); setIsTemplateModalOpen(true); }} className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 text-xs font-bold">Plantilla Oficial Word</button>
-                                                <a href={CREDIBAN_CFG.getMasterDriveUrl()} target="_blank" rel="noopener noreferrer" className="block px-3 py-2 rounded-xl hover:bg-slate-100 text-xs font-bold text-blue-700">Abrir Drive Raíz ↗</a>
+                                                <div className="px-3 py-1.5 text-[10px] font-bold text-slate-400">Acceso restringido a carpeta raíz 🔒</div>
                                             </div>
                                         )}
                                     </div>
                                 )}
                                 <button onClick={() => setDarkMode(!darkMode)} className="bg-slate-800 px-2.5 py-1.5 rounded-xl text-xs font-bold border border-slate-700">{darkMode ? "Claro" : "Oscuro"}</button>
-                                <div className="hidden xl:block bg-slate-800 px-3 py-1 rounded-xl border border-slate-700 text-right leading-tight">
-                                    <div className="text-xs font-black">{currentUser.usuario}</div>
-                                    <div className="text-[10px] text-emerald-300">{currentUser.isManager ? "GERENTE" : currentUser.sede} • {syncStatus}</div>
+                                <div className="hidden sm:flex bg-slate-800 px-2.5 py-1 rounded-xl border border-slate-700 items-center gap-2 leading-tight">
+                                    <AvatarFoto nombre={currentUser.usuario} fotoUrl={currentUser.fotoUrl} size="sm" />
+                                    <div className="text-right">
+                                        <div className="text-xs font-black">{currentUser.usuario}</div>
+                                        <div className="text-[10px] text-emerald-300">{currentUser.isManager ? "GERENTE" : currentUser.sede} • {syncStatus}</div>
+                                    </div>
                                 </div>
                                 <button onClick={async () => { try { await apiPost("logout", {}, sessionToken); } catch (e) {} forceLogout(""); }} className="bg-red-600 hover:bg-red-700 px-3 py-1.5 rounded-xl text-xs font-extrabold">Salir</button>
                             </div>
@@ -1155,7 +2043,8 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                                         {agencias.map(s => <option key={s} value={s}>Agencia {s}</option>)}
                                     </select>
                                     <select value={filterPuesto} onChange={e => setFilterPuesto(e.target.value)} className={`border rounded-xl px-2.5 py-2 text-xs font-bold ${inputCls}`}>
-                                        <option value="TODOS">Cargo: Todos</option><option value="Asesor">Asesor</option><option value="Caja">Caja</option>
+                                        <option value="TODOS">Cargo: Todos</option>
+                                        {CARGOS_OFICIALES.map(c => <option key={c} value={c}>{c}</option>)}
                                     </select>
                                 </div>
                             </div>
@@ -1171,14 +2060,14 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                                                 <tr><td colSpan="5" className="p-8 text-center text-slate-400 font-bold">No hay postulantes pendientes sin contrato.</td></tr>
                                             ) : filteredPostulantes.map(p => (
                                                 <tr key={p.id} className="hover:bg-emerald-50/40 dark:hover:bg-slate-700/40">
-                                                    <td className="p-3"><div className="font-black">{p.nombre}</div><div className="text-[11px] opacity-70">DNI: {p.dni} • Cel: {p.celular || "-"}</div></td>
+                                                    <td className="p-3"><div className="flex items-center gap-2.5"><AvatarFoto nombre={p.nombre} fotoUrl={p.fotoUrl} size="md" /><div><div className="font-black">{p.nombre}</div><div className="text-[11px] opacity-70">DNI: {p.dni} • Cel: {p.celular || "-"}</div></div></div></td>
                                                     <td className="p-3"><div className="font-bold">{p.puesto}</div><div className="text-[11px] opacity-70">{p.sede}</div></td>
                                                     <td className="p-3"><span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900 border border-amber-300">{p.estado}</span></td>
                                                     <td className="p-3 font-black">{Number(p.calificacion) > 0 ? `${Number(p.calificacion).toFixed(1)} ★` : "—"}</td>
                                                     <td className="p-3 text-right space-x-1.5 whitespace-nowrap">
                                                         <button onClick={() => { setDrawerPerson(p); setDrawerTab("PERFIL"); }} className="bg-slate-700 text-white px-2.5 py-1.5 rounded-lg font-bold text-[11px]">Ficha</button>
                                                         {perms.subirContratos && <button onClick={() => openContractModal(p, "NUEVO")} className="bg-[#59B447] text-white px-2.5 py-1.5 rounded-lg font-black text-[11px]">Contratar →</button>}
-                                                        <button onClick={() => { setWaTarget(p); setWaTplId("entrevista"); setWaText(waTemplates[0].texto); }} className="bg-[#25D366] text-white px-2.5 py-1.5 rounded-lg font-bold text-[11px]">WA</button>
+                                                        <button onClick={() => openNormalWa(p, "entrevista")} className="bg-[#25D366] text-white px-2.5 py-1.5 rounded-lg font-bold text-[11px]">WA</button>
                                                     </td>
                                                 </tr>
                                             ))}
@@ -1198,7 +2087,7 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                                             <div className="flex gap-2 pt-1">
                                                 <button onClick={() => { setDrawerPerson(p); setDrawerTab("PERFIL"); }} className="flex-1 bg-slate-700 text-white py-2 rounded-xl text-xs font-bold">Ficha</button>
                                                 {perms.subirContratos && <button onClick={() => openContractModal(p, "NUEVO")} className="flex-1 bg-[#59B447] text-white py-2 rounded-xl text-xs font-black">Contratar →</button>}
-                                                <button onClick={() => { setWaTarget(p); setWaTplId("entrevista"); setWaText(waTemplates[0].texto); }} className="bg-[#25D366] text-white px-3 py-2 rounded-xl text-xs font-bold">WA</button>
+                                                <button onClick={() => openNormalWa(p, "entrevista")} className="bg-[#25D366] text-white px-3 py-2 rounded-xl text-xs font-bold">WA</button>
                                             </div>
                                         </div>
                                     ))}
@@ -1233,7 +2122,8 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                                         <option value="TODOS">Vencimiento: Todos</option><option value="URGENTES">Vencidos y ≤15d</option><option value="PROXIMOS">Próximos (16-30d)</option><option value="VIGENTES">Vigentes (&gt;30d)</option>
                                     </select>
                                     <select value={filterPuesto} onChange={e => setFilterPuesto(e.target.value)} className={`border rounded-xl px-2.5 py-2 text-xs font-bold ${inputCls}`}>
-                                        <option value="TODOS">Cargo: Todos</option><option value="Asesor">Asesores</option><option value="Caja">Caja</option>
+                                        <option value="TODOS">Cargo: Todos</option>
+                                        {CARGOS_OFICIALES.map(c => <option key={c} value={c}>{c}</option>)}
                                     </select>
                                 </div>
                             </div>
@@ -1241,39 +2131,75 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                             <div className={`${cardBg} rounded-2xl border shadow-sm overflow-x-auto`}>
                                 <table className="w-full text-left text-xs">
                                     <thead className="bg-slate-900 text-white text-[11px] uppercase">
-                                        <tr><th className="p-3">Colaborador / AFP</th><th className="p-3">Cargo / Sede</th><th className="p-3">Vigencia</th><th className="p-3">Bruto / Neto Est.</th><th className="p-3">Semáforo</th><th className="p-3 text-right">Acciones</th></tr>
+                                        <tr><th className="p-3">Colaborador / Alertas</th><th className="p-3">Cargo / Sede</th><th className="p-3">Vigencia</th><th className="p-3">Neto / Bruto y Desglose</th><th className="p-3 whitespace-nowrap">Semáforo</th><th className="p-3 text-right">Acciones</th></tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
                                         {filteredActivos.length === 0 ? (
                                             <tr><td colSpan="6" className="p-8 text-center text-slate-400 font-bold">No hay personal activo en este filtro.</td></tr>
-                                        ) : filteredActivos.map(p => {
+                                        ) : filteredActivos.map((p, rowIdx) => {
                                             const c = p.notasRubros?.ficha?.contrato || {};
                                             const st = getContractStatusInfo(c);
                                             const calc = calcularPlanillaTrabajador(c, normativa);
+                                            const missing = getMissingItems(p);
+                                            const menuOpen = openRowMenuId === p.id;
+                                            const openUpward = filteredActivos.length >= 3 && rowIdx >= filteredActivos.length - 2;
                                             return (
                                                 <tr key={p.id} className="hover:bg-emerald-50/40 dark:hover:bg-slate-700/40">
                                                     <td className="p-3">
-                                                        <div className="font-black">{p.nombre}</div>
-                                                        <div className="text-[11px] opacity-70">DNI: {p.dni} • {calc.entidadPension}</div>
+                                                        <div className="flex items-center gap-2.5">
+                                                            <AvatarFoto nombre={p.nombre} fotoUrl={p.fotoUrl} size="md" />
+                                                            <div className="min-w-0">
+                                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                                    <span className="font-black">{p.nombre}</span>
+                                                                    {missing.length > 0 && (
+                                                                        <button onClick={() => openSubsanacionWa(p)} title={`Faltan: ${missing.join(", ")}. Clic para enviar WhatsApp de subsanación.`} className="bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-400 px-1.5 py-0.5 rounded-md text-[10px] font-black">
+                                                                            ⚠ {missing.length} por subsanar
+                                                                        </button>
+                                                                    )}
+                                                                </div>
+                                                                <div className="text-[11px] opacity-70">DNI: {p.dni} • Cel: {p.celular || "Sin cel."}</div>
+                                                            </div>
+                                                        </div>
                                                     </td>
                                                     <td className="p-3"><div className="font-bold">{p.puesto}</div><div className="text-[11px] opacity-70">{p.sede} • {c.plazoLabel}</div></td>
                                                     <td className="p-3">
                                                         <div className="font-bold">{formatDateDisplay(c.fechaInicio)} → {c.fechaFin ? formatDateDisplay(c.fechaFin) : "Indet."}</div>
-                                                        <div className="text-[10px] opacity-70">{c.urlContratoPreview ? "Archivo en Drive ✓" : "Sin PDF adjunto"}</div>
+                                                        <div className="text-[10px] opacity-70">{c.urlContratoPreview ? "Contrato PDF en Drive ✓" : "Sin PDF adjunto"}</div>
                                                     </td>
-                                                    <td className="p-3">
-                                                        <div className="font-black text-[#59B447]">S/ {calc.totalBruto.toFixed(2)}</div>
-                                                        <div className="text-[10px] opacity-70">Neto est: S/ {calc.sueldoNeto.toFixed(2)} (-S/ {calc.totalPension.toFixed(2)})</div>
+                                                    <td className="p-3 min-w-[240px]">
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span className="font-black text-[#59B447] text-sm whitespace-nowrap">Neto (sin mov.): S/ {calc.sueldoNeto.toFixed(2)}</span>
+                                                            <span className="text-[10px] font-black bg-indigo-50 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-700 px-1.5 py-0.5 rounded-md whitespace-nowrap">{calc.entidadPension}</span>
+                                                        </div>
+                                                        <div className="text-[11px] font-extrabold mt-0.5">
+                                                            Bruto (con mov.): S/ {calc.totalBruto.toFixed(2)} <span className="text-red-600 dark:text-red-400 font-bold ml-1">(AFP/ONP: -S/ {calc.totalPension.toFixed(2)})</span>
+                                                        </div>
+                                                        <div className="text-[10px] opacity-75 leading-tight">
+                                                            Suma bruto: Básico S/ {calc.basico.toFixed(2)}{calc.movilidad > 0 ? ` + Mov. S/ ${calc.movilidad.toFixed(2)}` : ""}{calc.asigFam > 0 ? ` + Asig. S/ ${calc.asigFam.toFixed(2)}` : ""}
+                                                        </div>
                                                     </td>
-                                                    <td className="p-3"><span className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${st.badgeCls}`}>{st.shortLabel}</span></td>
-                                                    <td className="p-3 text-right space-x-1 whitespace-nowrap">
-                                                        <button onClick={() => { setDrawerPerson(p); setDrawerTab("PERFIL"); }} className="bg-slate-600 text-white px-2 py-1.5 rounded-lg font-bold text-[11px]">Ficha</button>
-                                                        {perms.subirContratos && <button onClick={() => openContractModal(p, "CORREGIR")} className="bg-indigo-600 text-white px-2 py-1.5 rounded-lg font-bold text-[11px]" title="Corregir AFP, sueldo o fechas sin volver a subir PDF">Corregir</button>}
-                                                        {perms.subirContratos && <button onClick={() => openContractModal(p, "RENOVAR")} className="bg-[#59B447] text-white px-2 py-1.5 rounded-lg font-black text-[11px]">Renovar</button>}
-                                                        {(currentUser.isManager || perms.gestionarCeses) && <button onClick={() => setCeseTarget(p)} className="bg-red-600 text-white px-2 py-1.5 rounded-lg font-bold text-[11px]">Cesar</button>}
-                                                        {c.urlContratoPreview && <a href={c.urlContratoDownload || c.urlContratoPreview} target="_blank" rel="noopener noreferrer" className="inline-block bg-slate-800 text-white px-2 py-1.5 rounded-lg font-bold text-[11px]">Doc</a>}
-                                                        <button onClick={() => downloadIcsCalendarAlarm(p, showToast)} className="bg-amber-400 text-slate-950 px-2 py-1.5 rounded-lg font-black text-[11px]">.ics</button>
-                                                        <button onClick={() => { const t = waTemplates.find(x => x.id === "renovacion") || waTemplates[0]; setWaTarget(p); setWaTplId("renovacion"); setWaText(t.texto); }} className="bg-[#25D366] text-white px-2 py-1.5 rounded-lg font-bold text-[11px]">WA</button>
+                                                    <td className="p-3 whitespace-nowrap"><span className={`inline-flex items-center whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-black border ${st.badgeCls}`}>{st.shortLabel}</span></td>
+                                                    <td className="p-3 text-right whitespace-nowrap">
+                                                        <div className="inline-flex items-center gap-1 relative" data-row-menu="1">
+                                                            <button onClick={() => { setDrawerPerson(p); setDrawerTab(c.urlContratoPreview ? "CONTRATO" : "PERFIL"); }} className="bg-slate-700 hover:bg-slate-800 text-white px-2.5 py-1.5 rounded-lg font-bold text-[11px]">Ficha</button>
+                                                            {perms.subirContratos && <button onClick={() => openContractModal(p, "CORREGIR")} className="bg-indigo-600 hover:bg-indigo-700 text-white px-2 py-1.5 rounded-lg font-bold text-[11px]" title="Corregir datos sin resubir PDF">Corregir</button>}
+                                                            {perms.subirContratos && <button onClick={() => openContractModal(p, "RENOVAR")} className="bg-[#59B447] hover:bg-[#4a9c3a] text-white px-2 py-1.5 rounded-lg font-black text-[11px]">Renovar</button>}
+                                                            {(currentUser.isManager || perms.gestionarCeses) && <button onClick={() => setCeseTarget(p)} className="bg-red-600 hover:bg-red-700 text-white px-2 py-1.5 rounded-lg font-bold text-[11px]">Baja</button>}
+                                                            <button onClick={() => setOpenRowMenuId(menuOpen ? null : p.id)} className="bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-white px-2 py-1.5 rounded-lg font-black text-[11px]" title="Más opciones">⋯</button>
+                                                            {menuOpen && (
+                                                                <div className={`absolute right-0 ${openUpward ? "bottom-9" : "top-9"} w-48 bg-white text-slate-800 rounded-xl shadow-2xl border p-1.5 z-50 text-left space-y-1`}>
+                                                                    <button onClick={() => { setOpenRowMenuId(null); openNormalWa(p, "renovacion"); }} className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-emerald-50 text-xs font-bold text-emerald-800">Enviar WhatsApp</button>
+                                                                    {missing.length > 0 && <button onClick={() => { setOpenRowMenuId(null); openSubsanacionWa(p); }} className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-amber-50 text-xs font-bold text-amber-900">WA Subsanar a Sede ({missing.length})</button>}
+                                                                    <button onClick={() => { setOpenRowMenuId(null); setDrawerPerson(p); setDrawerTab("MEMOS"); }} className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-purple-50 text-xs font-bold text-purple-800">Memorandos / Adendas</button>
+                                                                    <button onClick={() => {
+                                                                        setOpenRowMenuId(null);
+                                                                        setReceiptForm(prev => ({ ...prev, postulanteId: p.id, dni: p.dni, nombre: p.nombre, puesto: p.puesto, sede: p.sede, tipoConcepto: "MOVILIDAD", conceptoDetalle: "Movilidad Mensual", monto: c.movilidadMonto || "" }));
+                                                                        setActiveTab("PAGOS");
+                                                                    }} className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-indigo-50 text-xs font-bold text-indigo-800">Emitir Recibo de Pago →</button>
+                                                                    <a href={buildGoogleCalendarUrl(p)} target="_blank" rel="noopener noreferrer" onClick={() => setOpenRowMenuId(null)} className="block px-2.5 py-1.5 rounded-lg hover:bg-slate-100 text-xs font-bold text-slate-700">Agendar en Calendar ↗</a>
+                                                                </div>
+                                                            )}
+                                                        </div>
                                                     </td>
                                                 </tr>
                                             );
@@ -1302,7 +2228,7 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                                             const checksOk = [cs.checkCarteraCaja, cs.checkEquipos, cs.checkDescuentos, cs.checkBajaAccesos].filter(Boolean).length;
                                             return (
                                                 <tr key={p.id}>
-                                                    <td className="p-3"><div className="font-black">{p.nombre}</div><div className="text-[11px] opacity-70">DNI: {p.dni}</div></td>
+                                                    <td className="p-3"><div className="flex items-center gap-2.5"><AvatarFoto nombre={p.nombre} fotoUrl={p.fotoUrl} size="sm" /><div><div className="font-black">{p.nombre}</div><div className="text-[11px] opacity-70">DNI: {p.dni}</div></div></div></td>
                                                     <td className="p-3"><div className="font-bold">{p.puesto}</div><div className="text-[11px] opacity-70">{p.sede}</div></td>
                                                     <td className="p-3">
                                                         <div className="font-bold">{formatDateDisplay(cs.fechaCese)} • {cs.motivoLegal || "Cese"}</div>
@@ -1477,12 +2403,340 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                         </main>
                     )}
 
+
+                    {/* ====================================================================
+                        VISTA 5: PAGOS Y RECIBOS (MOVILIDAD, COMISIONES, VACACIONES, BONOS)
+                    ==================================================================== */}
+                    {activeTab === "PAGOS" && (
+                        <main className="max-w-7xl mx-auto p-3 sm:p-4 space-y-4 animate-fade-in">
+                            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                                {/* FORMULARIO DE EMISIÓN */}
+                                <form onSubmit={handleEmitReciboSubmit} className={`${cardBg} lg:col-span-7 p-5 rounded-2xl border shadow-sm space-y-3.5`}>
+                                    <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5">
+                                        <div>
+                                            <h2 className="text-base font-black">Emitir Recibo de Pago Correlativo</h2>
+                                            <p className="text-xs opacity-70">Correlativo automático por Sede y Concepto (ej. HUA-MOV-001, HRZ-COM-001)</p>
+                                        </div>
+                                        <span className="bg-emerald-100 text-emerald-900 border border-emerald-300 px-3 py-1 rounded-full text-xs font-black font-mono">
+                                            Siguiente: {previewReceiptObj.numeroRecibo}
+                                        </span>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div className="sm:col-span-2">
+                                            <label className="text-[11px] font-bold block mb-1">Colaborador Activo *</label>
+                                            <select
+                                                required
+                                                value={receiptForm.postulanteId}
+                                                onChange={e => {
+                                                    const p = activosList.find(x => String(x.id) === e.target.value);
+                                                    if (!p) return;
+                                                    const mov = p.notasRubros?.ficha?.contrato?.movilidadMonto || "";
+                                                    setReceiptForm(prev => ({
+                                                        ...prev, postulanteId: p.id, dni: p.dni, nombre: p.nombre,
+                                                        puesto: p.puesto, sede: p.sede,
+                                                        monto: prev.tipoConcepto === "MOVILIDAD" && mov ? String(mov) : prev.monto
+                                                    }));
+                                                }}
+                                                className={`w-full border rounded-xl px-3 py-2 text-xs font-black ${inputCls}`}
+                                            >
+                                                <option value="">— Selecciona un colaborador —</option>
+                                                {activosList.map(p => (
+                                                    <option key={p.id} value={p.id}>{p.nombre} ({p.sede} • {p.puesto} • DNI {p.dni})</option>
+                                                ))}
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label className="text-[11px] font-bold block mb-1">Tipo de Recibo *</label>
+                                            <select
+                                                value={receiptForm.tipoConcepto}
+                                                onChange={e => {
+                                                    const tipo = e.target.value;
+                                                    const obj = TIPOS_RECIBO.find(t => t.id === tipo);
+                                                    const p = activosList.find(x => String(x.id) === receiptForm.postulanteId);
+                                                    const mov = p?.notasRubros?.ficha?.contrato?.movilidadMonto || "";
+                                                    setReceiptForm(prev => ({
+                                                        ...prev, tipoConcepto: tipo,
+                                                        conceptoDetalle: obj ? obj.label : tipo,
+                                                        monto: tipo === "MOVILIDAD" && mov ? String(mov) : prev.monto
+                                                    }));
+                                                }}
+                                                className={`w-full border rounded-xl px-3 py-2 text-xs font-black ${inputCls}`}
+                                            >
+                                                {TIPOS_RECIBO.map(t => <option key={t.id} value={t.id}>{t.label} ({t.pref})</option>)}
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label className="text-[11px] font-bold block mb-1">Detalle / Concepto Personalizado *</label>
+                                            <input type="text" required value={receiptForm.conceptoDetalle} onChange={e => setReceiptForm({ ...receiptForm, conceptoDetalle: e.target.value })} placeholder="Ej: Comisiones colocación Dic-2026" className={`w-full border rounded-xl px-3 py-2 text-xs font-bold ${inputCls}`} />
+                                        </div>
+
+                                        <div>
+                                            <label className="text-[11px] font-bold block mb-1">Monto a Pagar (S/) *</label>
+                                            <input type="number" step="0.10" min="0.10" required value={receiptForm.monto} onChange={e => setReceiptForm({ ...receiptForm, monto: e.target.value })} placeholder="0.00" className={`w-full border-2 border-[#59B447] rounded-xl px-3 py-2 text-sm font-black ${inputCls}`} />
+                                        </div>
+
+                                        <div>
+                                            <label className="text-[11px] font-bold block mb-1">Periodo (Mes)</label>
+                                            <input type="month" value={receiptForm.periodoMes} onChange={e => setReceiptForm({ ...receiptForm, periodoMes: e.target.value })} className={`w-full border rounded-xl px-3 py-2 text-xs font-bold ${inputCls}`} />
+                                        </div>
+
+                                        <div>
+                                            <label className="text-[11px] font-bold block mb-1">Fecha de Pago</label>
+                                            <input type="date" value={receiptForm.fechaPago} onChange={e => setReceiptForm({ ...receiptForm, fechaPago: e.target.value })} className={`w-full border rounded-xl px-3 py-2 text-xs font-bold ${inputCls}`} />
+                                        </div>
+
+                                        <div>
+                                            <label className="text-[11px] font-bold block mb-1">Medio de Pago</label>
+                                            <select value={receiptForm.metodoPago} onChange={e => setReceiptForm({ ...receiptForm, metodoPago: e.target.value })} className={`w-full border rounded-xl px-3 py-2 text-xs font-bold ${inputCls}`}>
+                                                {METODOS_PAGO_RECIBO.map(m => <option key={m} value={m}>{m}</option>)}
+                                            </select>
+                                        </div>
+
+                                        <div className="sm:col-span-2">
+                                            <label className="text-[11px] font-bold block mb-1">Observaciones (Opcional)</label>
+                                            <input type="text" value={receiptForm.observaciones} onChange={e => setReceiptForm({ ...receiptForm, observaciones: e.target.value })} placeholder="Ej: Aprobado por Gerencia, regularización de movilidad..." className={`w-full border rounded-xl px-3 py-2 text-xs ${inputCls}`} />
+                                        </div>
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t">
+                                        <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
+                                            <input type="checkbox" checked={recTwoCopies} onChange={e => setRecTwoCopies(e.target.checked)} className="accent-[#59B447] w-4 h-4" />
+                                            <span>Imprimir 2 copias en térmica (Empresa + Colaborador)</span>
+                                        </label>
+                                        <button type="submit" className="bg-[#59B447] hover:bg-[#4a9c3a] text-white px-5 py-2.5 rounded-xl text-xs font-black shadow">
+                                            Registrar y Numerar Recibo
+                                        </button>
+                                    </div>
+
+                                    {lastReceipt && (
+                                        <div className="bg-emerald-50 border border-emerald-400 text-emerald-950 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
+                                            <div className="text-xs font-black">Último emitido: {lastReceipt.numeroRecibo} — {lastReceipt.nombre} (S/ {Number(lastReceipt.monto).toFixed(2)})</div>
+                                            <div className="flex gap-1.5">
+                                                <button type="button" onClick={() => printThermalReceipt(lastReceipt, recTwoCopies)} className="bg-slate-900 text-white px-3 py-1.5 rounded-xl text-xs font-black">Imprimir Térmica 80mm</button>
+                                                <button type="button" onClick={() => exportReciboA4PDF(lastReceipt)} className="bg-[#59B447] text-white px-3 py-1.5 rounded-xl text-xs font-black">PDF A4 (Logo)</button>
+                                            </div>
+                                        </div>
+                                    )}
+                                </form>
+
+                                {/* VISTA PREVIA EN VIVO DE TICKET TÉRMICO 80mm */}
+                                <div className={`${cardBg} lg:col-span-5 p-4 rounded-2xl border shadow-sm flex flex-col items-center justify-between gap-3`}>
+                                    <div className="w-full flex items-center justify-between border-b pb-2">
+                                        <span className="text-xs font-black uppercase">Vista Previa Ticket Térmico 80mm</span>
+                                        <span className="text-[10px] font-bold opacity-60">Ancho útil 72mm</span>
+                                    </div>
+                                    <div className="w-full overflow-x-auto py-2 flex justify-center bg-slate-100 dark:bg-slate-900 rounded-xl">
+                                        <div dangerouslySetInnerHTML={{ __html: buildSingleThermalHtml(previewReceiptObj, "VISTA PREVIA") }} />
+                                    </div>
+                                    <div className="w-full text-center text-[11px] font-bold text-slate-500 bg-slate-100 dark:bg-slate-900 px-3 py-2 rounded-xl border border-dashed">
+                                        Por control contable, haz clic en <b>"Registrar y Numerar Recibo"</b> para habilitar la impresión térmica 80mm y PDF A4 oficial.
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* HISTORIAL DE RECIBOS EMITIDOS */}
+                            <div className={`${cardBg} p-4 rounded-2xl border shadow-sm space-y-3`}>
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <h3 className="text-sm font-black">Historial de Recibos Emitidos ({filteredRecibos.length})</h3>
+                                    <div className="text-xs font-black text-[#59B447]">
+                                        Total vigente: S/ {filteredRecibos.filter(r => String(r.estadoRecibo || "EMITIDO").toUpperCase() !== "ANULADO").reduce((s, r) => s + Number(r.monto || 0), 0).toFixed(2)}
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                                    <input type="text" placeholder="Buscar N° recibo, nombre o DNI..." value={recSearch} onChange={e => setRecSearch(e.target.value)} className={`border rounded-xl px-3 py-2 text-xs font-bold ${inputCls}`} />
+                                    <select value={hasGlobalScope ? recFilterSede : currentUser.sede} disabled={!hasGlobalScope} onChange={e => setRecFilterSede(e.target.value)} className={`border rounded-xl px-2.5 py-2 text-xs font-bold ${inputCls}`}>
+                                        {hasGlobalScope && <option value="TODAS">Agencia: Todas</option>}
+                                        {agencias.map(s => <option key={s} value={s}>Agencia {s}</option>)}
+                                    </select>
+                                    <select value={recFilterTipo} onChange={e => setRecFilterTipo(e.target.value)} className={`border rounded-xl px-2.5 py-2 text-xs font-bold ${inputCls}`}>
+                                        <option value="TODOS">Concepto: Todos</option>
+                                        {TIPOS_RECIBO.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+                                    </select>
+                                    <input type="month" value={recFilterMes} onChange={e => setRecFilterMes(e.target.value)} className={`border rounded-xl px-2.5 py-2 text-xs font-bold ${inputCls}`} />
+                                </div>
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-left text-xs">
+                                        <thead className="bg-slate-900 text-white text-[11px] uppercase">
+                                            <tr><th className="p-2.5">N° Recibo</th><th className="p-2.5">Fecha / Mes</th><th className="p-2.5">Colaborador</th><th className="p-2.5">Concepto</th><th className="p-2.5 text-right">Monto</th><th className="p-2.5 text-right">Imprimir</th></tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+                                            {filteredRecibos.length === 0 ? (
+                                                <tr><td colSpan="6" className="p-6 text-center text-slate-400 font-bold">No hay recibos emitidos en este filtro.</td></tr>
+                                            ) : filteredRecibos.map(r => {
+                                                const isAnulado = String(r.estadoRecibo || "EMITIDO").toUpperCase() === "ANULADO";
+                                                return (
+                                                <tr key={r.reciboId} className={`${isAnulado ? "opacity-60 bg-red-50/50 dark:bg-red-950/20" : "hover:bg-emerald-50/40 dark:hover:bg-slate-700/40"}`}>
+                                                    <td className="p-2.5 font-mono font-black text-indigo-700 dark:text-indigo-300">
+                                                        <span className={isAnulado ? "line-through text-red-600" : ""}>{r.numeroRecibo}</span>
+                                                        {isAnulado && <div className="text-[9px] font-sans font-black bg-red-600 text-white px-1.5 py-0.5 rounded inline-block ml-1">ANULADO</div>}
+                                                    </td>
+                                                    <td className="p-2.5"><div>{formatDateDisplay(r.fechaPago)}</div><div className="text-[10px] opacity-60">{r.periodoMes} • {r.sede}</div></td>
+                                                    <td className="p-2.5"><div className="font-bold">{r.nombre}</div><div className="text-[10px] opacity-60">DNI: {r.dni}</div></td>
+                                                    <td className="p-2.5">
+                                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-900">{r.tipoConcepto}</span>
+                                                        <div className="text-[10px] opacity-75 mt-0.5">{r.conceptoDetalle}</div>
+                                                        {isAnulado && r.motivoAnulacion && <div className="text-[10px] text-red-600 dark:text-red-400 font-bold">Motivo: {r.motivoAnulacion}</div>}
+                                                    </td>
+                                                    <td className={`p-2.5 text-right font-black ${isAnulado ? "line-through text-red-500" : "text-[#59B447]"}`}>S/ {Number(r.monto).toFixed(2)}</td>
+                                                    <td className="p-2.5 text-right whitespace-nowrap space-x-1">
+                                                        <button onClick={() => printThermalReceipt(r, recTwoCopies)} className="bg-slate-900 text-white px-2 py-1 rounded-lg text-[11px] font-bold">Térmica</button>
+                                                        <button onClick={() => exportReciboA4PDF(r)} className="bg-[#59B447] text-white px-2 py-1 rounded-lg text-[11px] font-black">PDF</button>
+                                                        {currentUser.isManager && !isAnulado && (
+                                                            <button onClick={() => { setAnularTarget(r); setAnularMotivo(""); }} className="bg-red-600 hover:bg-red-700 text-white px-2 py-1 rounded-lg text-[11px] font-bold">Anular</button>
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            );})}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </main>
+                    )}
+
+                    {/* ====================================================================
+                        VISTA 6: RECORDATORIOS Y ALARMAS (MOVILIDAD + RENOVACIONES + SUBSANACIÓN)
+                    ==================================================================== */}
+                    {activeTab === "RECORDATORIOS" && (
+                        <main className="max-w-7xl mx-auto p-3 sm:p-4 space-y-4 animate-fade-in">
+                            {/* 1. ALARMA DE MOVILIDAD PENDIENTE DEL MES */}
+                            <div className={`${cardBg} p-4 rounded-2xl border-l-8 border-amber-500 shadow-sm space-y-3`}>
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <h2 className="text-sm font-black text-amber-700 dark:text-amber-300">Alarma de Movilidad Pendiente ({currentYm})</h2>
+                                        <p className="text-xs opacity-75">Personal activo con movilidad asignada en contrato que aún no tiene recibo de movilidad este mes.</p>
+                                    </div>
+                                    <span className="bg-amber-100 text-amber-900 px-3 py-1 rounded-full text-xs font-black">{pendingMobilityList.length} pendientes</span>
+                                </div>
+                                {pendingMobilityList.length === 0 ? (
+                                    <div className="text-xs font-bold text-emerald-700 bg-emerald-50 p-3 rounded-xl">Todo el personal con movilidad ya tiene su recibo regularizado este mes.</div>
+                                ) : (
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                                        {pendingMobilityList.map(p => {
+                                            const mov = Number(p.notasRubros?.ficha?.contrato?.movilidadMonto || 0);
+                                            return (
+                                                <div key={p.id} className="flex items-center justify-between gap-2 bg-amber-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-amber-300 dark:border-amber-700 rounded-xl p-3">
+                                                    <div>
+                                                        <div className="text-xs font-black">{p.nombre}</div>
+                                                        <div className="text-[11px] text-slate-600 dark:text-slate-300">{p.sede} • {p.puesto} • Movilidad: <b className="text-emerald-700 dark:text-emerald-400">S/ {mov.toFixed(2)}</b></div>
+                                                    </div>
+                                                    <button onClick={() => {
+                                                        setReceiptForm(prev => ({
+                                                            ...prev, postulanteId: p.id, dni: p.dni, nombre: p.nombre,
+                                                            puesto: p.puesto, sede: p.sede, tipoConcepto: "MOVILIDAD",
+                                                            conceptoDetalle: `Movilidad Mensual (${currentYm})`, periodoMes: currentYm,
+                                                            monto: String(mov)
+                                                        }));
+                                                        setActiveTab("PAGOS");
+                                                    }} className="bg-[#59B447] text-white px-3 py-1.5 rounded-xl text-[11px] font-black whitespace-nowrap">
+                                                        Regularizar →
+                                                    </button>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                                {/* 2. RENOVACIONES DE CONTRATO (SIN .ICS CONFUSO) */}
+                                <div className={`${cardBg} p-4 rounded-2xl border shadow-sm space-y-3`}>
+                                    <h3 className="text-sm font-black">Vencimientos de Contrato (≤30 días)</h3>
+                                    {activosList.filter(p => ["VENCIDO", "URGENTE", "PROXIMO"].includes(getContractStatusInfo(p.notasRubros?.ficha?.contrato).code)).length === 0 ? (
+                                        <div className="text-xs opacity-60">Sin contratos próximos a vencer.</div>
+                                    ) : activosList.filter(p => ["VENCIDO", "URGENTE", "PROXIMO"].includes(getContractStatusInfo(p.notasRubros?.ficha?.contrato).code)).map(p => {
+                                        const c = p.notasRubros?.ficha?.contrato || {};
+                                        const st = getContractStatusInfo(c);
+                                        return (
+                                            <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border bg-slate-50 dark:bg-slate-900">
+                                                <div>
+                                                    <div className="text-xs font-black">{p.nombre} <span className={`ml-1 px-2 py-0.5 rounded-full text-[10px] border ${st.badgeCls}`}>{st.shortLabel}</span></div>
+                                                    <div className="text-[11px] opacity-70">{p.sede} • Vence: {formatDateDisplay(c.fechaFin)}</div>
+                                                </div>
+                                                <div className="flex gap-1.5">
+                                                    <a href={buildGoogleCalendarUrl(p)} target="_blank" rel="noopener noreferrer" className="bg-blue-600 text-white px-2.5 py-1.5 rounded-lg text-[11px] font-bold">Google Calendar ↗</a>
+                                                    {perms.subirContratos && <button onClick={() => openContractModal(p, "RENOVAR")} className="bg-[#59B447] text-white px-2.5 py-1.5 rounded-lg text-[11px] font-black">Renovar</button>}
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+
+                                {/* 3. SUBSANACIÓN DE DATOS FALTANTES (CONSOLIDADO POR SEDE + INDIVIDUAL) */}
+                                <div className={`${cardBg} p-4 rounded-2xl border shadow-sm space-y-3`}>
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <h3 className="text-sm font-black">Subsanación de Contratos ({missingDataList.length})</h3>
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {Object.keys(missingBySede).map(sedeKey => (
+                                                <button key={sedeKey} onClick={() => openConsolidatedSedeWa(sedeKey)} className="bg-[#25D366] hover:bg-emerald-600 text-white px-2.5 py-1 rounded-lg text-[10px] font-black shadow-sm">
+                                                    WA Consolidado {sedeKey} ({missingBySede[sedeKey].length})
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                    {missingDataList.length === 0 ? (
+                                        <div className="text-xs font-bold text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-300 p-3 rounded-xl">Todos los expedientes activos están completos.</div>
+                                    ) : missingDataList.map(({ person, missing }) => (
+                                        <div key={person.id} className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border bg-amber-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 border-amber-200 dark:border-amber-800">
+                                            <div>
+                                                <div className="text-xs font-black">{person.nombre} ({person.sede})</div>
+                                                <div className="text-[11px] text-amber-800 dark:text-amber-300 font-bold">Falta: {missing.join(" • ")}</div>
+                                            </div>
+                                            <button onClick={() => openSubsanacionWa(person)} className="bg-[#25D366] text-white px-3 py-1.5 rounded-lg text-[11px] font-black">WA a Sede</button>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+
+                            {/* 4. RECORDATORIOS PERSONALIZADOS DE RR. HH. */}
+                            <div className={`${cardBg} p-4 rounded-2xl border shadow-sm space-y-3`}>
+                                <h3 className="text-sm font-black">Recordatorios Personalizados de RR. HH.</h3>
+                                <form onSubmit={handleSaveRemSubmit} className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+                                    <input type="date" required value={remForm.fecha} onChange={e => setRemForm({ ...remForm, fecha: e.target.value })} className={`border rounded-xl px-3 py-2 text-xs font-bold ${inputCls}`} />
+                                    <input type="text" required value={remForm.titulo} onChange={e => setRemForm({ ...remForm, titulo: e.target.value })} placeholder="Ej: Pagar AFPnet antes del día 5, renovar póliza Vida Ley..." className={`sm:col-span-2 border rounded-xl px-3 py-2 text-xs font-bold ${inputCls}`} />
+                                    <select value={remForm.prioridad} onChange={e => setRemForm({ ...remForm, prioridad: e.target.value })} className={`border rounded-xl px-2.5 py-2 text-xs font-bold ${inputCls}`}>
+                                        <option value="NORMAL">Normal</option><option value="ALTA">Urgente</option>
+                                    </select>
+                                    <button type="submit" className="bg-[#59B447] text-white px-4 py-2 rounded-xl text-xs font-black">+ Añadir</button>
+                                </form>
+                                <div className="space-y-1.5">
+                                    {recordatorios.length === 0 ? (
+                                        <div className="text-xs opacity-60">Aún no has creado recordatorios manuales.</div>
+                                    ) : recordatorios.map(rm => {
+                                        const done = String(rm.estado).toUpperCase() === "COMPLETADO";
+                                        return (
+                                            <div key={rm.remId} className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border text-xs ${done ? "opacity-55 line-through" : ""}`}>
+                                                <div className="flex items-center gap-2">
+                                                    <input type="checkbox" checked={done} onChange={async () => {
+                                                        await callSecureApi("toggleRecordatorio", { remId: rm.remId, estado: done ? "PENDIENTE" : "COMPLETADO" });
+                                                        await loadDashboardData(null, true);
+                                                    }} className="w-4 h-4 accent-[#59B447]" />
+                                                    <span className="font-mono font-bold text-[11px]">{formatDateDisplay(rm.fecha)}</span>
+                                                    <span className="font-bold">{rm.titulo}</span>
+                                                    {rm.prioridad === "ALTA" && <span className="bg-red-100 text-red-700 px-1.5 py-0.5 rounded text-[10px] font-black">URGENTE</span>}
+                                                </div>
+                                                <button onClick={async () => {
+                                                    await callSecureApi("toggleRecordatorio", { remId: rm.remId, eliminar: true });
+                                                    await loadDashboardData(null, true);
+                                                }} className="text-red-500 font-black px-2">✕</button>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        </main>
+                    )}
+
                     {/* BARRA INFERIOR MÓVIL */}
-                    <nav className="md:hidden fixed bottom-0 inset-x-0 bg-slate-900 text-white border-t border-slate-700 z-30 flex justify-around py-2 safe-bottom text-[11px] font-black">
-                        <button onClick={() => setActiveTab("POSTULANTES")} className={activeTab === "POSTULANTES" ? "text-[#59B447]" : "text-slate-400"}>Postul. ({postulantesList.length})</button>
-                        <button onClick={() => setActiveTab("ACTIVOS")} className={activeTab === "ACTIVOS" ? "text-[#59B447]" : "text-slate-400"}>Activos ({activosList.length})</button>
-                        <button onClick={() => setActiveTab("CESADOS")} className={activeTab === "CESADOS" ? "text-[#59B447]" : "text-slate-400"}>Cesados ({cesadosList.length})</button>
-                        {canSeeCosts && <button onClick={() => setActiveTab("DASHBOARD")} className={activeTab === "DASHBOARD" ? "text-amber-400" : "text-slate-400"}>Costos/AFP</button>}
+                    <nav className="md:hidden fixed bottom-0 inset-x-0 bg-slate-900 text-white border-t border-slate-700 z-30 flex justify-around py-2 safe-bottom text-[10px] font-black">
+                        <button onClick={() => setActiveTab("POSTULANTES")} className={activeTab === "POSTULANTES" ? "text-[#59B447]" : "text-slate-400"}>Postul.</button>
+                        <button onClick={() => setActiveTab("ACTIVOS")} className={activeTab === "ACTIVOS" ? "text-[#59B447]" : "text-slate-400"}>Activos</button>
+                        <button onClick={() => setActiveTab("PAGOS")} className={activeTab === "PAGOS" ? "text-[#59B447]" : "text-slate-400"}>Recibos</button>
+                        <button onClick={() => setActiveTab("RECORDATORIOS")} className={activeTab === "RECORDATORIOS" ? "text-amber-400" : "text-slate-400"}>Alertas{totalRemindersBadge > 0 ? `(${totalRemindersBadge})` : ""}</button>
+                        <button onClick={() => setActiveTab("CESADOS")} className={activeTab === "CESADOS" ? "text-[#59B447]" : "text-slate-400"}>Bajas</button>
                     </nav>
 
                     {/* ====================================================================
@@ -1558,7 +2812,7 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                                         </div>
                                     )}
                                     <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-                                        <div className="sm:col-span-2">
+                                        <div>
                                             <label className="text-xs font-bold block mb-1">Colaborador *</label>
                                             <input type="text" required value={contractForm.nombre} onChange={e => setContractForm({ ...contractForm, nombre: e.target.value.toUpperCase() })} className="w-full border rounded-xl px-3 py-2 text-xs font-black uppercase" />
                                         </div>
@@ -1567,7 +2821,13 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                                             <input type="text" required value={contractForm.dni} onChange={e => setContractForm({ ...contractForm, dni: e.target.value })} className="w-full border rounded-xl px-3 py-2 text-xs font-black" />
                                         </div>
                                         <div>
-                                            <label className="text-xs font-bold block mb-1">Agencia</label>
+                                            <label className="text-xs font-bold block mb-1">Cargo *</label>
+                                            <select value={contractForm.puesto} onChange={e => setContractForm({ ...contractForm, puesto: e.target.value })} className="w-full border rounded-xl px-2 py-2 text-xs font-bold">
+                                                {CARGOS_OFICIALES.map(c => <option key={c} value={c}>{c}</option>)}
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="text-xs font-bold block mb-1">Agencia Activa</label>
                                             <select value={hasGlobalScope ? contractForm.sede : currentUser.sede} disabled={!hasGlobalScope} onChange={e => setContractForm({ ...contractForm, sede: e.target.value })} className="w-full border rounded-xl px-2 py-2 text-xs font-bold">
                                                 {agencias.map(s => <option key={s} value={s}>{s}</option>)}
                                             </select>
@@ -1653,14 +2913,14 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                             <div className="bg-white text-slate-900 rounded-3xl max-w-2xl w-full p-5 space-y-4 border-t-8 border-red-600 shadow-2xl max-h-[95vh] overflow-y-auto">
                                 <div className="flex justify-between items-center border-b pb-3">
                                     <div>
-                                        <h3 className="text-base font-black text-red-700">Registrar Cese / Renuncia</h3>
+                                        <h3 className="text-base font-black text-red-700">Registrar Baja de Colaborador</h3>
                                         <p className="text-xs text-slate-500"><b>{ceseTarget.nombre}</b> (DNI: {ceseTarget.dni} • {ceseTarget.puesto} {ceseTarget.sede})</p>
                                     </div>
                                     <button onClick={() => setCeseTarget(null)} className="font-black text-slate-400">✕</button>
                                 </div>
                                 <form onSubmit={handleRegisterCeseSubmit} className="space-y-3.5">
                                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                                        <div><label className="text-xs font-bold block mb-1">Fecha de Cese *</label><input type="date" required value={ceseForm.fechaCese} onChange={e => setCeseForm({ ...ceseForm, fechaCese: e.target.value })} className="w-full border rounded-xl px-3 py-2 text-xs font-bold" /></div>
+                                        <div><label className="text-xs font-bold block mb-1">Fecha de Baja *</label><input type="date" required value={ceseForm.fechaCese} onChange={e => setCeseForm({ ...ceseForm, fechaCese: e.target.value })} className="w-full border rounded-xl px-3 py-2 text-xs font-bold" /></div>
                                         <div><label className="text-xs font-bold block mb-1">Motivo Legal *</label><select value={ceseForm.motivoLegal} onChange={e => setCeseForm({ ...ceseForm, motivoLegal: e.target.value })} className="w-full border rounded-xl px-2.5 py-2 text-xs font-bold">{MOTIVOS_LEGALES_CESE.map(m => <option key={m} value={m}>{m}</option>)}</select></div>
                                         <div><label className="text-xs font-bold block mb-1">¿Recontratable?</label><select value={ceseForm.recontratable} onChange={e => setCeseForm({ ...ceseForm, recontratable: e.target.value })} className="w-full border rounded-xl px-2.5 py-2 text-xs font-black"><option value="SI">SÍ Recontratable</option><option value="NO">NO Recontratable (Alerta DNI)</option></select></div>
                                     </div>
@@ -1689,7 +2949,7 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
 
                                     <div className="flex justify-end gap-2 pt-2 border-t">
                                         <button type="button" onClick={() => setCeseTarget(null)} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-500">Cancelar</button>
-                                        <button type="submit" className="bg-red-600 hover:bg-red-700 text-white px-5 py-2.5 rounded-xl text-xs font-black shadow">Confirmar Cese y Mover a Ex-Trabajadores</button>
+                                        <button type="submit" className="bg-red-600 hover:bg-red-700 text-white px-5 py-2.5 rounded-xl text-xs font-black shadow">Confirmar Baja</button>
                                     </div>
                                 </form>
                             </div>
@@ -1771,8 +3031,8 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                                                     <div className="flex flex-wrap gap-3 pt-1 text-[11px] font-bold">
                                                         {[
                                                             { k: "subirCV", l: "Subir CVs" }, { k: "subirContratos", l: "Contratos" },
-                                                            { k: "gestionarCeses", l: "Ceses/Renuncias" }, { k: "verCostos", l: "Ver Costos/AFP" },
-                                                            { k: "alcanceGlobal", l: "Todas las sedes (RR.HH.)" }
+                                                            { k: "emitirRecibos", l: "Emitir Recibos" }, { k: "gestionarCeses", l: "Bajas" },
+                                                            { k: "verCostos", l: "Ver Costos/AFP" }, { k: "alcanceGlobal", l: "Todas las sedes (RR.HH.)" }
                                                         ].map(ch => (
                                                             <label key={ch.k} className="flex items-center gap-1 cursor-pointer">
                                                                 <input type="checkbox" checked={Boolean(p[ch.k])} onChange={e => updateRule({ ...rule, usuario: u.usuario, sede: u.sede, habilitado: true, rolDelegado: p.alcanceGlobal || ch.k === "alcanceGlobal" ? "Responsable RR. HH." : "Delegado Sede", permisos: { ...p, [ch.k]: e.target.checked } })} className="accent-[#59B447]" />
@@ -1821,7 +3081,7 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                                         </div>
                                         <div><label className="text-xs font-bold block mb-1">Residencia</label><input type="text" value={uploadForm.residencia} onChange={e => setUploadForm({ ...uploadForm, residencia: e.target.value })} className="w-full border rounded-xl px-3 py-2 text-xs font-bold" /></div>
                                         <div className="grid grid-cols-2 gap-2">
-                                            <div><label className="text-xs font-bold block mb-1">Puesto</label><select value={uploadForm.puesto} onChange={e => setUploadForm({ ...uploadForm, puesto: e.target.value })} className="w-full border rounded-xl px-2 py-2 text-xs font-bold"><option value="Asesor">Asesor</option><option value="Caja">Caja</option></select></div>
+                                            <div><label className="text-xs font-bold block mb-1">Cargo</label><select value={uploadForm.puesto} onChange={e => setUploadForm({ ...uploadForm, puesto: e.target.value })} className="w-full border rounded-xl px-2 py-2 text-xs font-bold">{CARGOS_OFICIALES.map(c => <option key={c} value={c}>{c}</option>)}</select></div>
                                             <div><label className="text-xs font-bold block mb-1">Agencia</label><select value={hasGlobalScope ? uploadForm.sede : currentUser.sede} disabled={!hasGlobalScope} onChange={e => setUploadForm({ ...uploadForm, sede: e.target.value })} className="w-full border rounded-xl px-2 py-2 text-xs font-bold">{agencias.map(s => <option key={s} value={s}>{s}</option>)}</select></div>
                                         </div>
                                     </div>
@@ -1837,9 +3097,15 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                         const updF = (k, v) => setDrawerPerson(prev => ({ ...prev, notasRubros: { ...prev.notasRubros, ficha: { ...(prev.notasRubros?.ficha || {}), [k]: v } } }));
                         return (
                             <div className="fixed inset-0 bg-black/75 z-50 flex justify-end">
-                                <div className="bg-white text-slate-900 w-full max-w-xl h-full flex flex-col shadow-2xl">
+                                <div className="bg-white text-slate-900 w-full lg:w-1/2 max-w-3xl h-full flex flex-col shadow-2xl">
                                     <div className="bg-slate-900 text-white p-4 flex justify-between items-center border-b-4 border-[#59B447] gap-2">
-                                        <div><div className="text-sm font-black">{drawerPerson.nombre}</div><div className="text-[11px] text-emerald-300">DNI: {drawerPerson.dni} • {drawerPerson.puesto} ({drawerPerson.sede})</div></div>
+                                        <div className="flex items-center gap-3 min-w-0">
+                                            <AvatarFoto nombre={drawerPerson.nombre} fotoUrl={drawerPerson.fotoUrl} size="lg" />
+                                            <div className="min-w-0">
+                                                <div className="text-sm font-black truncate">{drawerPerson.nombre}</div>
+                                                <div className="text-[11px] text-emerald-300">DNI: {drawerPerson.dni} • {drawerPerson.puesto} ({drawerPerson.sede})</div>
+                                            </div>
+                                        </div>
                                         <div className="flex items-center gap-1.5">
                                             <button onClick={() => exportSingleCandidatePDF(drawerPerson)} className="bg-[#59B447] px-2.5 py-1 rounded-xl text-xs font-black">PDF</button>
                                             {currentUser.isManager && (
@@ -1858,8 +3124,251 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                                             <button onClick={() => setDrawerPerson(null)} className="bg-slate-700 px-3 py-1 rounded-xl text-xs font-black">✕</button>
                                         </div>
                                     </div>
+                                    <div className="flex border-b bg-slate-100 px-4 pt-2 gap-1.5 text-xs font-black overflow-x-auto">
+                                        <button onClick={() => setDrawerTab("PERFIL")} className={`px-3 py-2 rounded-t-xl border-b-2 whitespace-nowrap ${drawerTab === "PERFIL" ? "bg-white text-slate-900 border-[#59B447]" : "text-slate-500 border-transparent"}`}>Ficha y Bitácora</button>
+                                        <button onClick={() => setDrawerTab("CONTRATO")} className={`px-3 py-2 rounded-t-xl border-b-2 whitespace-nowrap ${drawerTab === "CONTRATO" ? "bg-white text-slate-900 border-indigo-600" : "text-slate-500 border-transparent"}`}>
+                                            Vista Contrato {f.contrato?.urlContratoPreview ? "✓" : "(Sin PDF)"}
+                                        </button>
+                                        <button onClick={() => setDrawerTab("MEMOS")} className={`px-3 py-2 rounded-t-xl border-b-2 whitespace-nowrap ${drawerTab === "MEMOS" ? "bg-white text-slate-900 border-purple-600" : "text-slate-500 border-transparent"}`}>
+                                            Incidencias / Memos ({incidencias.filter(x => String(x.postulanteId) === String(drawerPerson.id)).length})
+                                        </button>
+                                    </div>
+                                    {drawerTab === "MEMOS" ? (() => {
+                                        const incStats = calcularAnaliticaIncidencias(drawerPerson, incidencias, postulantes, incPeriodo, incVista);
+                                        const ss = incStats.sedeStats;
+                                        const showDiasField = TIPOS_CON_DIAS.includes(incForm.tipoDoc);
+                                        const listaIncColab = incidencias.filter(x => {
+                                            if (String(x.postulanteId) !== String(drawerPerson.id)) return false;
+                                            if (incFiltroTipo === "ALL") return true;
+                                            return clasificarTipoIncidencia(x.tipoDoc) === incFiltroTipo;
+                                        });
+                                        return (
+                                        <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs text-slate-800">
+                                            {/* Panel de Indicadores, Historial Mes/Año y Relevancia en su Sede */}
+                                            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-3">
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <div>
+                                                        <div className="font-black text-slate-900 text-xs">Indicador de Incidencias y Relevancia en Sede {ss.sede}</div>
+                                                        <div className="text-[10px] text-slate-500">Comparado frente a {ss.totalSedeStaff} colaborador(es) de la misma agencia</div>
+                                                    </div>
+                                                    <div className="flex items-center gap-1.5">
+                                                        <select value={incPeriodo} onChange={e => setIncPeriodo(e.target.value)} className="border border-slate-300 rounded-lg px-2 py-1 text-[11px] font-bold bg-white text-slate-800">
+                                                            <option value="ALL">Todo el historial</option>
+                                                            <option value="YEAR_CURRENT">Año actual ({new Date().getFullYear()})</option>
+                                                            <option value="LAST_12M">Últimos 12 meses</option>
+                                                            <option value="MONTH_CURRENT">Este mes</option>
+                                                            {incStats.aniosDisponibles.map(y => <option key={y} value={`YEAR:${y}`}>Solo año {y}</option>)}
+                                                        </select>
+                                                    </div>
+                                                </div>
+
+                                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                                    <div className="bg-rose-50 border border-rose-200 rounded-xl p-2">
+                                                        <div className="text-[10px] font-bold text-rose-700">Descansos Médicos</div>
+                                                        <div className="text-base font-black text-rose-900">{incStats.resumen.medicosCount} <span className="text-[10px] font-bold text-rose-700">({incStats.resumen.medicosDias}d)</span></div>
+                                                    </div>
+                                                    <div className="bg-purple-50 border border-purple-200 rounded-xl p-2">
+                                                        <div className="text-[10px] font-bold text-purple-700">Memos / Sanciones</div>
+                                                        <div className="text-base font-black text-purple-900">{incStats.resumen.disciplinariosCount}</div>
+                                                    </div>
+                                                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-2">
+                                                        <div className="text-[10px] font-bold text-amber-800">Permisos / Faltas</div>
+                                                        <div className="text-base font-black text-amber-950">{incStats.resumen.asistenciaCount}{incStats.resumen.asistenciaDias > 0 ? <span className="text-[10px] font-bold text-amber-800"> ({incStats.resumen.asistenciaDias}d)</span> : ""}</div>
+                                                    </div>
+                                                    <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-2">
+                                                        <div className="text-[10px] font-bold text-emerald-700">Adendas / Méritos</div>
+                                                        <div className="text-base font-black text-emerald-900">{incStats.resumen.adendasMeritosCount}</div>
+                                                    </div>
+                                                </div>
+
+                                                {/* Relevancia en Sede */}
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                    <div className={`rounded-xl p-2.5 border ${ss.medNivel === "ALTO" ? "bg-red-50 border-red-300" : ss.medNivel === "MEDIO" ? "bg-amber-50 border-amber-300" : "bg-white border-slate-200"}`}>
+                                                        <div className="flex items-center justify-between gap-1 mb-1">
+                                                            <span className="text-[10px] font-black uppercase text-slate-600">Relevancia Médica en {ss.sede}</span>
+                                                            <span className={`px-2 py-0.5 rounded-full text-[9px] font-black whitespace-nowrap ${ss.medNivel === "ALTO" ? "bg-red-600 text-white" : ss.medNivel === "MEDIO" ? "bg-amber-500 text-white" : "bg-emerald-100 text-emerald-800"}`}>
+                                                                {ss.medRank > 0 ? `#${ss.medRank} de ${ss.totalSedeStaff}` : "Sin casos"}
+                                                            </span>
+                                                        </div>
+                                                        <div className={`font-black text-[11px] ${ss.medNivel === "ALTO" ? "text-red-800" : ss.medNivel === "MEDIO" ? "text-amber-900" : "text-emerald-800"}`}>{ss.medEtiqueta}</div>
+                                                        <div className="text-[10px] text-slate-600 mt-0.5">
+                                                            {ss.sedeMedDias > 0
+                                                                ? `${ss.medSharePct}% de los días médicos de la sede (${incStats.resumen.medicosDias}d vs prom. ${ss.medPromDias.toFixed(1)}d)`
+                                                                : "La sede no registra descansos médicos en este periodo."}
+                                                        </div>
+                                                    </div>
+                                                    <div className={`rounded-xl p-2.5 border ${ss.discNivel === "ALTO" ? "bg-red-50 border-red-300" : ss.discNivel === "MEDIO" ? "bg-amber-50 border-amber-300" : "bg-white border-slate-200"}`}>
+                                                        <div className="flex items-center justify-between gap-1 mb-1">
+                                                            <span className="text-[10px] font-black uppercase text-slate-600">Conducta / Memos en {ss.sede}</span>
+                                                            <span className={`px-2 py-0.5 rounded-full text-[9px] font-black whitespace-nowrap ${ss.discNivel === "ALTO" ? "bg-red-600 text-white" : ss.discNivel === "MEDIO" ? "bg-amber-500 text-white" : "bg-emerald-100 text-emerald-800"}`}>
+                                                                {ss.discRank > 0 ? `#${ss.discRank} de ${ss.totalSedeStaff}` : "Limpio"}
+                                                            </span>
+                                                        </div>
+                                                        <div className={`font-black text-[11px] ${ss.discNivel === "ALTO" ? "text-red-800" : ss.discNivel === "MEDIO" ? "text-amber-900" : "text-emerald-800"}`}>{ss.discEtiqueta}</div>
+                                                        <div className="text-[10px] text-slate-600 mt-0.5">
+                                                            {ss.sedeDiscTotal > 0
+                                                                ? `${ss.discSharePct}% de memos/sanciones de la sede (${incStats.resumen.disciplinariosCount} vs prom. ${ss.discProm.toFixed(1)})`
+                                                                : "La sede no registra memos ni sanciones en este periodo."}
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                {/* Evolución Temporal por Mes o por Año */}
+                                                <div className="bg-white border border-slate-200 rounded-xl p-2.5 space-y-2">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className="text-[10px] font-black uppercase text-slate-600">Evolución Histórica ({incVista === "MES" ? "Últimos 12 meses" : "Por Año"})</span>
+                                                        <div className="inline-flex rounded-lg border border-slate-200 overflow-hidden text-[10px] font-black">
+                                                            <button type="button" onClick={() => setIncVista("MES")} className={`px-2 py-0.5 ${incVista === "MES" ? "bg-slate-900 text-white" : "bg-white text-slate-600"}`}>Por Mes</button>
+                                                            <button type="button" onClick={() => setIncVista("ANIO")} className={`px-2 py-0.5 ${incVista === "ANIO" ? "bg-slate-900 text-white" : "bg-white text-slate-600"}`}>Por Año</button>
+                                                        </div>
+                                                    </div>
+                                                    <div className="grid grid-cols-6 sm:grid-cols-12 gap-1 items-end h-20 pt-2">
+                                                        {incStats.series.map(b => {
+                                                            const hPct = b.total > 0 ? Math.max(18, Math.round((b.total / incStats.maxBucket) * 100)) : 6;
+                                                            const barColor = b.medico > 0 ? "bg-rose-500" : b.disciplinario > 0 ? "bg-purple-600" : b.asistencia > 0 ? "bg-amber-500" : b.otros > 0 ? "bg-emerald-500" : "bg-slate-200";
+                                                            return (
+                                                                <div key={b.key} title={`${b.label}: ${b.total} evento(s) — Médicos: ${b.medico} (${b.medicoDias}d), Memos: ${b.disciplinario}, Faltas/Perm: ${b.asistencia}`} className="flex flex-col items-center justify-end h-full">
+                                                                    {b.total > 0 && <span className="text-[9px] font-black text-slate-700 leading-none mb-0.5">{b.total}</span>}
+                                                                    <div className={`w-full max-w-[18px] rounded-t ${barColor}`} style={{ height: `${hPct}%` }}></div>
+                                                                    <span className="text-[8px] font-bold text-slate-500 mt-1 truncate max-w-full">{b.label}</span>
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                    <div className="flex flex-wrap gap-3 text-[9px] font-bold text-slate-500 pt-1 border-t">
+                                                        <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-500"></span>Descanso Médico</span>
+                                                        <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-purple-600"></span>Memo / Sanción</span>
+                                                        <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-500"></span>Falta / Permiso</span>
+                                                        <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500"></span>Adenda / Mérito</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <form onSubmit={handleSaveIncidenciaSubmit} className="bg-purple-50 border border-purple-200 rounded-2xl p-3.5 space-y-2.5">
+                                                <div className="font-black text-purple-950">Registrar Memorándum, Descanso Médico, Adenda o Incidencia</div>
+                                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                                    <div><label className="text-[10px] font-bold block mb-1">Tipo Documento</label><select value={incForm.tipoDoc} onChange={e => {
+                                                        const td = e.target.value;
+                                                        const cat = clasificarTipoIncidencia(td);
+                                                        const autoGrav = cat === "POSITIVO" ? "BAJA" : (td.includes("Suspens") || td.includes("Falta")) ? "ALTA" : "MEDIA";
+                                                        setIncForm({ ...incForm, tipoDoc: td, gravedad: autoGrav, dias: td === "Descanso Médico" && !incForm.dias ? "1" : incForm.dias });
+                                                    }} className="w-full border rounded-xl px-2 py-1.5 font-bold bg-white">{TIPOS_INCIDENCIA.map(t => <option key={t} value={t}>{t}</option>)}</select></div>
+                                                    <div><label className="text-[10px] font-bold block mb-1">{showDiasField ? "Fecha Inicio" : "Fecha"}</label><input type="date" required value={incForm.fecha} onChange={e => {
+                                                        const fIni = e.target.value;
+                                                        const calc = incForm.fechaFin ? calcularDiasInclusivos(fIni, incForm.fechaFin) : 0;
+                                                        setIncForm({ ...incForm, fecha: fIni, dias: calc > 0 ? String(calc) : incForm.dias });
+                                                    }} className="w-full border rounded-xl px-2 py-1.5 font-bold bg-white" /></div>
+                                                    <div><label className="text-[10px] font-bold block mb-1">Nivel</label><select value={incForm.gravedad} onChange={e => setIncForm({ ...incForm, gravedad: e.target.value })} className="w-full border rounded-xl px-2 py-1.5 font-bold bg-white"><option value="BAJA">Informativo / Positivo</option><option value="MEDIA">Atención / Seguimiento</option><option value="ALTA">Falta Grave / Crítico</option></select></div>
+                                                </div>
+                                                {showDiasField && (
+                                                    <div className="grid grid-cols-2 gap-2 bg-white/80 p-2 rounded-xl border border-purple-200">
+                                                        <div><label className="text-[10px] font-bold block mb-1 text-purple-900">Fecha Fin (Opcional)</label><input type="date" value={incForm.fechaFin} onChange={e => {
+                                                            const fFin = e.target.value;
+                                                            const calc = calcularDiasInclusivos(incForm.fecha, fFin);
+                                                            setIncForm({ ...incForm, fechaFin: fFin, dias: calc > 0 ? String(calc) : incForm.dias });
+                                                        }} className="w-full border rounded-lg px-2 py-1 font-bold bg-white" /></div>
+                                                        <div><label className="text-[10px] font-bold block mb-1 text-purple-900">Total Días</label><input type="number" min="1" max="365" value={incForm.dias} onChange={e => setIncForm({ ...incForm, dias: e.target.value })} placeholder="Ej: 3" className="w-full border rounded-lg px-2 py-1 font-bold bg-white" /></div>
+                                                    </div>
+                                                )}
+                                                <div><label className="text-[10px] font-bold block mb-1">Asunto / Motivo *</label><input type="text" required value={incForm.titulo} onChange={e => setIncForm({ ...incForm, titulo: e.target.value })} placeholder={incForm.tipoDoc === "Descanso Médico" ? "Ej: Descanso médico EsSalud / CITT por gripe aguda" : "Ej: Tardanzas reiteradas / Adenda de ampliación de funciones"} className="w-full border rounded-xl px-3 py-1.5 font-bold bg-white" /></div>
+                                                <div><label className="text-[10px] font-bold block mb-1">Detalle / Sustento (CITT, clínica, hechos o acuerdos)</label><textarea rows="2" value={incForm.descripcion} onChange={e => setIncForm({ ...incForm, descripcion: e.target.value })} placeholder="Describe hechos, diagnóstico/CITT, acuerdos o medidas correctivas..." className="w-full border rounded-xl p-2 bg-white" /></div>
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <input type="file" accept=".pdf,.doc,.docx,image/*" onChange={e => setIncFile(e.target.files[0] || null)} className="text-[11px] font-bold" />
+                                                    <button type="submit" className="bg-purple-700 hover:bg-purple-800 text-white px-4 py-2 rounded-xl font-black text-xs">+ Guardar Documento</button>
+                                                </div>
+                                            </form>
+                                            <div className="space-y-2">
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <div className="font-black text-slate-600 uppercase text-[11px]">Historial Documental del Colaborador ({listaIncColab.length})</div>
+                                                    <div className="flex flex-wrap gap-1">
+                                                        {[
+                                                            { id: "ALL", label: "Todos" },
+                                                            { id: "MEDICO", label: "Médicos" },
+                                                            { id: "DISCIPLINARIO", label: "Memos" },
+                                                            { id: "ASISTENCIA", label: "Faltas/Perm." },
+                                                            { id: "CONTRACTUAL", label: "Adendas" }
+                                                        ].map(f => (
+                                                            <button key={f.id} type="button" onClick={() => setIncFiltroTipo(f.id)} className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${incFiltroTipo === f.id ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-600 border-slate-200"}`}>{f.label}</button>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                                {listaIncColab.length === 0 ? (
+                                                    <div className="text-slate-400 font-bold p-4 text-center bg-slate-50 rounded-xl border border-dashed">Sin registros en esta categoría.</div>
+                                                ) : listaIncColab.map(inc => {
+                                                    const catItem = clasificarTipoIncidencia(inc.tipoDoc);
+                                                    const badgeCls = catItem === "MEDICO" ? "bg-rose-100 text-rose-800" : inc.gravedad === "ALTA" ? "bg-red-100 text-red-800" : inc.gravedad === "BAJA" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900";
+                                                    return (
+                                                    <div key={inc.incId} className="border rounded-xl p-3 bg-white shadow-sm space-y-1.5">
+                                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-black whitespace-nowrap ${badgeCls}`}>{inc.tipoDoc}</span>
+                                                                {Number(inc.dias) > 0 && <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 text-slate-700 whitespace-nowrap">{inc.dias} día(s)</span>}
+                                                                <span className="font-black text-slate-900">{inc.titulo}</span>
+                                                            </div>
+                                                            <span className="text-[10px] text-slate-500 font-bold whitespace-nowrap">{formatDateDisplay(inc.fecha)}{inc.fechaFin ? ` → ${formatDateDisplay(inc.fechaFin)}` : ""}</span>
+                                                        </div>
+                                                        {inc.descripcion && <p className="text-slate-600">{inc.descripcion}</p>}
+                                                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t">
+                                                            <span className="text-[10px] text-slate-400">Por: {inc.registradoPor}</span>
+                                                            <div className="flex gap-1.5">
+                                                                <button onClick={() => exportIncidenciaPDF(inc)} className="bg-[#59B447] text-white px-2.5 py-1 rounded-lg font-black text-[10px]">PDF Oficial (Logo)</button>
+                                                                {inc.urlPreview && <a href={inc.urlPreview} target="_blank" rel="noopener noreferrer" className="bg-indigo-600 text-white px-2.5 py-1 rounded-lg font-bold text-[10px]">Ver Adjunto ↗</a>}
+                                                                {currentUser.isManager && <button onClick={async () => { await callSecureApi("deleteIncidencia", { incId: inc.incId }); setIncidencias(prev => prev.filter(x => x.incId !== inc.incId)); showToast("Documento eliminado."); }} className="text-red-600 font-black px-1.5">✕</button>}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                        );
+                                    })() : drawerTab === "CONTRATO" ? (
+                                        <div className="flex-1 overflow-y-auto p-4 space-y-3 text-xs flex flex-col">
+                                            {f.contrato?.urlContratoPreview ? (
+                                                <>
+                                                    <div className="flex flex-wrap items-center justify-between gap-2 bg-indigo-50 border border-indigo-200 p-2.5 rounded-xl">
+                                                        <div>
+                                                            <span className="font-black text-indigo-950">{privateDocState.fileName || f.contrato.nombreArchivoContrato || "Contrato Escaneado"}</span>
+                                                        </div>
+                                                        <div className="flex flex-wrap gap-1.5">
+                                                            {!privateDocState.blobUrl && !privateDocState.loading && (
+                                                                <button onClick={() => loadPrivateDriveBlob(drawerPerson)} className="bg-emerald-700 text-white px-2.5 py-1 rounded-lg font-bold text-[11px]" title="Úsalo solo si Drive pide iniciar sesión">Modo Seguro 🔒</button>
+                                                            )}
+                                                            {privateDocState.blobUrl && (
+                                                                <a href={privateDocState.blobUrl} download={privateDocState.fileName || "Contrato.pdf"} className="bg-slate-800 text-white px-2.5 py-1 rounded-lg font-bold text-[11px]">Descargar</a>
+                                                            )}
+                                                            <a href={f.contrato.urlContratoPreview} target="_blank" rel="noopener noreferrer" className="bg-indigo-600 text-white px-2.5 py-1 rounded-lg font-bold text-[11px]">Abrir Drive ↗</a>
+                                                        </div>
+                                                    </div>
+                                                    {privateDocState.loading ? (
+                                                        <div className="flex-1 min-h-[64vh] rounded-xl border bg-slate-50 flex flex-col items-center justify-center gap-2 text-slate-500 font-bold">
+                                                            <div className="w-8 h-8 border-4 border-[#59B447] border-t-transparent rounded-full animate-spin" />
+                                                            <span>Descargando copia segura...</span>
+                                                        </div>
+                                                    ) : privateDocState.blobUrl ? (
+                                                        privateDocState.mimeType.startsWith("image/") ? (
+                                                            <div className="flex-1 min-h-[64vh] rounded-xl border bg-slate-100 overflow-auto p-2 flex justify-center">
+                                                                <img src={privateDocState.blobUrl} alt="Contrato escaneado" className="max-w-full object-contain rounded-lg" />
+                                                            </div>
+                                                        ) : (
+                                                            <iframe src={privateDocState.blobUrl} title="Vista previa de contrato" className="w-full flex-1 min-h-[64vh] rounded-xl border bg-slate-100" />
+                                                        )
+                                                    ) : (
+                                                        <iframe src={f.contrato.urlContratoPreview} title="Vista previa de contrato" className="w-full flex-1 min-h-[64vh] rounded-xl border bg-slate-100" allow="autoplay" />
+                                                    )}
+                                                </>
+                                            ) : (
+                                                <div className="p-8 text-center bg-slate-50 rounded-2xl border border-dashed space-y-2">
+                                                    <div className="font-black text-slate-600">Este expediente aún no tiene un PDF de contrato adjunto en Drive.</div>
+                                                    {perms.subirContratos && <button onClick={() => { const p = drawerPerson; setDrawerPerson(null); openContractModal(p, "CORREGIR"); }} className="bg-indigo-600 text-white px-4 py-2 rounded-xl font-black text-xs">Adjuntar PDF ahora</button>}
+                                                </div>
+                                            )}
+                                        </div>
+                                    ) : (
                                     <div className="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
                                         <div className="grid grid-cols-2 gap-2.5">
+                                            <div><label className="text-[11px] font-bold block mb-1">Cargo</label><select value={drawerPerson.puesto} onChange={e => setDrawerPerson({ ...drawerPerson, puesto: e.target.value })} className="w-full border rounded-xl px-2.5 py-2 font-bold">{CARGOS_OFICIALES.map(x => <option key={x} value={x}>{x}</option>)}</select></div>
+                                            <div><label className="text-[11px] font-bold block mb-1">Agencia</label><select value={drawerPerson.sede} onChange={e => setDrawerPerson({ ...drawerPerson, sede: e.target.value })} className="w-full border rounded-xl px-2.5 py-2 font-bold">{agencias.map(x => <option key={x} value={x}>{x}</option>)}</select></div>
                                             <div><label className="text-[11px] font-bold block mb-1">Estado</label><select value={drawerPerson.estado} onChange={e => setDrawerPerson({ ...drawerPerson, estado: e.target.value })} className="w-full border rounded-xl px-2.5 py-2 font-bold">{ESTADOS_CANDIDATO.map(x => <option key={x} value={x}>{x}</option>)}</select></div>
                                             <div><label className="text-[11px] font-bold block mb-1">Celular</label><input type="text" value={drawerPerson.celular || ""} onChange={e => setDrawerPerson({ ...drawerPerson, celular: e.target.value })} className="w-full border rounded-xl px-2.5 py-2 font-bold" /></div>
                                             <div><label className="text-[11px] font-bold block mb-1">Antecedentes</label><select value={f.denuncias || OPCIONES_DENUNCIAS[0]} onChange={e => updF("denuncias", e.target.value)} className="w-full border rounded-xl px-2 py-2 font-bold">{OPCIONES_DENUNCIAS.map(o => <option key={o} value={o}>{o}</option>)}</select></div>
@@ -1899,6 +3408,7 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                                             ))}
                                         </div>
                                     </div>
+                                    )}
                                     <div className="p-4 border-t bg-slate-50 flex justify-end gap-2">
                                         <button onClick={() => setDrawerPerson(null)} className="px-4 py-2 text-xs font-bold text-slate-500">Cerrar</button>
                                         <button onClick={async () => {
@@ -1914,32 +3424,104 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                         );
                     })()}
 
-                    {/* MODAL WHATSAPP PC LIMPIO */}
+                    {/* MODAL WHATSAPP PC LIMPIO (COLABORADOR O RESPONSABLE DE SEDE) */}
                     {waTarget && (
                         <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-3">
                             <div className="bg-white text-slate-900 rounded-3xl max-w-lg w-full p-5 space-y-3 border-t-8 border-[#25D366]">
-                                <div className="flex justify-between items-center"><h3 className="text-base font-black">WhatsApp — {waTarget.nombre}</h3><button onClick={() => setWaTarget(null)}>✕</button></div>
-                                <select value={waTplId} onChange={e => { setWaTplId(e.target.value); const t = waTemplates.find(x => x.id === e.target.value); if (t) setWaText(t.texto); }} className="w-full border rounded-xl px-3 py-2 text-xs font-bold">{waTemplates.map(t => <option key={t.id} value={t.id}>{t.titulo}</option>)}</select>
+                                <div className="flex justify-between items-center">
+                                    <div>
+                                        <h3 className="text-base font-black">WhatsApp — {waTarget.nombre}</h3>
+                                        {waRecipientLabel && <p className="text-[11px] text-emerald-700 font-bold">Destinatario: {waRecipientLabel}</p>}
+                                    </div>
+                                    <button onClick={() => setWaTarget(null)}>✕</button>
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <div>
+                                        <label className="text-[10px] font-bold block mb-1">Número WhatsApp (Perú)</label>
+                                        <input type="text" value={waRecipientPhone} onChange={e => setWaRecipientPhone(e.target.value)} placeholder="9XXXXXXXX" className="w-full border rounded-xl px-3 py-1.5 text-xs font-black" />
+                                    </div>
+                                    <div>
+                                        <label className="text-[10px] font-bold block mb-1">Plantilla</label>
+                                        <select value={waTplId} onChange={e => { setWaTplId(e.target.value); const t = waTemplates.find(x => x.id === e.target.value); if (t) setWaText(t.texto); }} className="w-full border rounded-xl px-2 py-1.5 text-xs font-bold">
+                                            <option value="subsanacion">Subsanación de Datos</option>
+                                            {waTemplates.map(t => <option key={t.id} value={t.id}>{t.titulo}</option>)}
+                                        </select>
+                                    </div>
+                                </div>
                                 <label className="flex items-center gap-2 text-xs font-bold bg-slate-100 p-2 rounded-xl"><input type="checkbox" checked={waPcClean} onChange={e => setWaPcClean(e.target.checked)} className="accent-[#59B447]" /><span>Modo PC limpio (sin emojis rotos)</span></label>
                                 <textarea rows="5" value={waText} onChange={e => setWaText(e.target.value)} className="w-full border rounded-xl p-2.5 text-xs" />
                                 <div className="flex justify-end gap-2">
                                     <button onClick={() => { copyToClipboardSafe(compiledWa); showToast("Copiado."); }} className="bg-slate-800 text-white px-4 py-2 rounded-xl text-xs font-bold">Copiar</button>
-                                    <a href={`https://wa.me/51${String(waTarget.celular || "").replace(/\D/g, "")}?text=${encodeURIComponent(compiledWa)}`} target="_blank" rel="noopener noreferrer" className="bg-[#25D366] text-white px-4 py-2 rounded-xl text-xs font-black">Enviar WhatsApp →</a>
+                                    <a href={`https://wa.me/${formatWaPhonePeru(waRecipientPhone || waTarget.celular)}?text=${encodeURIComponent(compiledWa)}`} target="_blank" rel="noopener noreferrer" className="bg-[#25D366] text-white px-4 py-2 rounded-xl text-xs font-black">Enviar WhatsApp →</a>
                                 </div>
                             </div>
                         </div>
                     )}
 
-                    {/* MODAL AGENCIAS Y PLANTILLA */}
+                    {/* MODAL AGENCIAS (SOLO ACTIVAS EN LISTAS + PREFIJO DE RECIBOS) */}
                     {isAgencyModalOpen && currentUser.isManager && (
                         <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-3">
-                            <div className="bg-white text-slate-900 rounded-3xl max-w-md w-full p-5 space-y-3 border-t-8 border-[#59B447]">
-                                <div className="flex justify-between items-center"><h3 className="text-base font-black">Agencias</h3><button onClick={() => setIsAgencyModalOpen(false)}>✕</button></div>
-                                <div className="flex gap-2">
-                                    <input type="text" value={newAgencyName} onChange={e => setNewAgencyName(e.target.value.toUpperCase())} placeholder="Nueva agencia..." className="flex-1 border rounded-xl px-3 py-2 text-xs font-black uppercase" />
-                                    <button onClick={() => { if (!newAgencyName.trim()) return; const next = Array.from(new Set([...agencias, newAgencyName.trim().toUpperCase()])); setNewAgencyName(""); handleSaveConfig({ agencias: next }, "Agencia añadida."); }} className="bg-[#59B447] text-white px-4 py-2 rounded-xl text-xs font-black">Añadir</button>
+                            <div className="bg-white text-slate-900 rounded-3xl max-w-lg w-full p-5 space-y-3 border-t-8 border-[#59B447]">
+                                <div className="flex justify-between items-center">
+                                    <div>
+                                        <h3 className="text-base font-black">Agencias Activas y Prefijos de Recibo</h3>
+                                        <p className="text-[11px] text-slate-500">Solo las agencias marcadas como ACTIVAS aparecen en los filtros y formularios.</p>
+                                    </div>
+                                    <button onClick={() => setIsAgencyModalOpen(false)}>✕</button>
                                 </div>
-                                <div className="space-y-1.5">{agencias.map(ag => <div key={ag} className="flex justify-between bg-slate-50 px-3 py-2 rounded-xl border text-xs font-black"><span>{ag}</span>{agencias.length > 1 && <button onClick={() => handleSaveConfig({ agencias: agencias.filter(x => x !== ag) }, "Agencia quitada.")} className="text-red-600">Quitar</button>}</div>)}</div>
+                                <div className="flex gap-2">
+                                    <input type="text" value={newAgencyName} onChange={e => setNewAgencyName(e.target.value.toUpperCase())} placeholder="Nombre agencia..." className="flex-1 border rounded-xl px-3 py-2 text-xs font-black uppercase" />
+                                    <input type="text" maxLength="4" value={newAgencyPrefix} onChange={e => setNewAgencyPrefix(e.target.value.toUpperCase())} placeholder="Pref. (HUA)" className="w-24 border rounded-xl px-2.5 py-2 text-xs font-mono font-black uppercase" />
+                                    <button onClick={() => {
+                                        const nom = newAgencyName.trim().toUpperCase();
+                                        if (!nom) return;
+                                        const pref = (newAgencyPrefix.trim() || nom.slice(0, 3)).toUpperCase();
+                                        const next = [...agenciasConfig.filter(a => a.nombre !== nom), { nombre: nom, prefijo: pref, activa: true }];
+                                        setNewAgencyName(""); setNewAgencyPrefix("");
+                                        setAgenciasConfig(next);
+                                        handleSaveConfig({ agenciasConfig: next }, `Agencia ${nom} (${pref}) añadida.`);
+                                    }} className="bg-[#59B447] text-white px-4 py-2 rounded-xl text-xs font-black">Añadir</button>
+                                </div>
+                                <div className="space-y-1.5 max-h-72 overflow-y-auto">
+                                    {agenciasConfig.map(ag => (
+                                        <div key={ag.nombre} className={`flex items-center justify-between px-3 py-2 rounded-xl border text-xs ${ag.activa !== false ? "bg-emerald-50/70 border-emerald-300" : "bg-slate-100 border-slate-200 opacity-65"}`}>
+                                            <div className="flex items-center gap-2">
+                                                <span className="font-black">{ag.nombre}</span>
+                                                <span className="font-mono text-[10px] bg-slate-900 text-white px-1.5 py-0.5 rounded">{ag.prefijo}</span>
+                                            </div>
+                                            <button onClick={() => {
+                                                const next = agenciasConfig.map(x => x.nombre === ag.nombre ? { ...x, activa: !(x.activa !== false) } : x);
+                                                setAgenciasConfig(next);
+                                                handleSaveConfig({ agenciasConfig: next }, `Agencia ${ag.nombre} ${ag.activa !== false ? "desactivada" : "activada"}.`);
+                                            }} className={`px-3 py-1 rounded-lg text-[11px] font-black ${ag.activa !== false ? "bg-[#59B447] text-white" : "bg-slate-300 text-slate-700"}`}>
+                                                {ag.activa !== false ? "ACTIVA" : "INACTIVA"}
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* MODAL ANULAR RECIBO (EXCLUSIVO GERENCIA) */}
+                    {anularTarget && currentUser.isManager && (
+                        <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-3">
+                            <div className="bg-white text-slate-900 rounded-3xl max-w-md w-full p-5 space-y-3 border-t-8 border-red-600 shadow-2xl">
+                                <div className="flex justify-between items-center">
+                                    <h3 className="text-base font-black text-red-700">Anular Recibo {anularTarget.numeroRecibo}</h3>
+                                    <button onClick={() => setAnularTarget(null)}>✕</button>
+                                </div>
+                                <p className="text-xs text-slate-600">El recibo de <b>{anularTarget.nombre}</b> por <b>S/ {Number(anularTarget.monto).toFixed(2)}</b> quedará marcado como <b>ANULADO</b> para auditoría contable (no se borra el correlativo).</p>
+                                <form onSubmit={handleAnularReciboConfirm} className="space-y-3">
+                                    <div>
+                                        <label className="text-xs font-bold block mb-1">Motivo de Anulación *</label>
+                                        <textarea rows="3" required value={anularMotivo} onChange={e => setAnularMotivo(e.target.value)} placeholder="Ej: Monto digitado incorrectamente, se emitirá nuevo recibo..." className="w-full border rounded-xl p-2.5 text-xs font-bold" />
+                                    </div>
+                                    <div className="flex justify-end gap-2">
+                                        <button type="button" onClick={() => setAnularTarget(null)} className="px-4 py-2 text-xs font-bold text-slate-500">Cancelar</button>
+                                        <button type="submit" className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-xl text-xs font-black">Confirmar Anulación</button>
+                                    </div>
+                                </form>
                             </div>
                         </div>
                     )}
