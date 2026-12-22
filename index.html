@@ -1625,7 +1625,7 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                 doc.setFont("helvetica", "bold"); doc.setFontSize(7); doc.text("EMPIEZA A CONSTRUIR TUS SUEÑOS", 29, 18);
                 doc.setFontSize(12); doc.setTextColor(30, 41, 59); doc.text("EXPEDIENTE INTEGRAL DEL COLABORADOR", 92, 12);
                 doc.setFontSize(8.5); doc.setTextColor(71, 85, 105);
-                doc.text(`${app.puesto.toUpperCase()} | Agencia ${app.sede} | Estado: ${app.estado.toUpperCase()}`, 92, 18);
+                doc.text(`${String(app.puesto || "COLABORADOR").toUpperCase()} | Agencia ${app.sede || "-"} | Estado: ${String(app.estado || "-").toUpperCase()}`, 92, 18);
                 doc.autoTable({
                     startY: 32,
                     head: [['1. IDENTIFICACIÓN Y PLANILLA', 'DETALLE']],
@@ -1890,7 +1890,7 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                 try {
                     const resp = await callSecureApi("saveConfig", partialCfg);
                     if (resp && resp.status === "ok") {
-                        if (resp.config?.agencias) setAgencias(resp.config.agencias);
+                        if (Array.isArray(resp.config?.agenciasConfig) && resp.config.agenciasConfig.length) setAgenciasConfig(resp.config.agenciasConfig);
                         if (resp.config?.delegationMap) setDelegationMap(resp.config.delegationMap);
                         if (resp.config?.waTemplates) setWaTemplates(resp.config.waTemplates);
                         showToast(msg);
@@ -3070,7 +3070,7 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                                     )}
                                     {dniHistoryAlert && (
                                         <div className={`p-3 rounded-xl text-xs font-black border ${dniHistoryAlert.cese?.recontratable === "NO" ? "bg-red-100 border-red-500 text-red-900" : "bg-amber-100 border-amber-400 text-amber-900"}`}>
-                                            ALERTA DE EXPEDIENTE EXISTENTE: {dniHistoryAlert.nombre} ya figura como {dniHistoryAlert.estado.toUpperCase()} ({dniHistoryAlert.sede}){dniHistoryAlert.cese ? ` — Motivo salida: ${dniHistoryAlert.cese.motivoLegal} | Recontratable: ${dniHistoryAlert.cese.recontratable}` : ""}.
+                                            ALERTA DE EXPEDIENTE EXISTENTE: {dniHistoryAlert.nombre} ya figura como {String(dniHistoryAlert.estado || "").toUpperCase()} ({dniHistoryAlert.sede}){dniHistoryAlert.cese ? ` — Motivo salida: ${dniHistoryAlert.cese.motivoLegal} | Recontratable: ${dniHistoryAlert.cese.recontratable}` : ""}.
                                         </div>
                                     )}
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -3134,7 +3134,7 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                                         </button>
                                     </div>
                                     {drawerTab === "MEMOS" ? (() => {
-                                        const incStats = calcularAnaliticaIncidencias(drawerPerson, incidencias, postulantes, incPeriodo, incVista);
+                                        const incStats = calcularAnaliticaIncidencias(drawerPerson, incidencias, records, incPeriodo, incVista);
                                         const ss = incStats.sedeStats;
                                         const showDiasField = TIPOS_CON_DIAS.includes(incForm.tipoDoc);
                                         const listaIncColab = incidencias.filter(x => {
@@ -3545,7 +3545,31 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
             );
         }
 
-        ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+        class AppErrorBoundary extends React.Component {
+            constructor(props) {
+                super(props);
+                this.state = { hasError: false, errorMsg: "" };
+            }
+            static getDerivedStateFromError(error) {
+                return { hasError: true, errorMsg: String(error?.message || error || "Error inesperado en pantalla") };
+            }
+            render() {
+                if (this.state.hasError) {
+                    return (
+                        <div className="min-h-screen bg-slate-100 flex items-center justify-center p-6">
+                            <div className="bg-white border-2 border-red-200 rounded-2xl shadow-xl max-w-md w-full p-6 space-y-3 text-center">
+                                <div className="text-3xl">⚠️</div>
+                                <h2 className="text-base font-black text-slate-900">Se detectó un error en esta vista</h2>
+                                <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-2.5 font-mono break-words">{this.state.errorMsg}</p>
+                                <button onClick={() => this.setState({ hasError: false, errorMsg: "" })} className="bg-[#59B447] hover:bg-[#499B38] text-white px-5 py-2 rounded-xl font-black text-xs">Recuperar Pantalla</button>
+                            </div>
+                        </div>
+                    );
+                }
+                return this.props.children;
+            }
+        }
+        ReactDOM.createRoot(document.getElementById('root')).render(<AppErrorBoundary><App /></AppErrorBoundary>);
     </script>
 </body>
 </html>
