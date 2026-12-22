@@ -2,8 +2,8 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>CREDIBAN PERÚ - Expediente Único, Contratos, Planilla y Recibos v3.3</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>CREDIBAN PERÚ - Expediente Único, Contratos, Planilla y Recibos v3.9</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 240'%3E%3Cg fill='%2359B447'%3E%3Crect x='90' y='8' width='24' height='13' rx='6.5'/%3E%3Crect x='71' y='31' width='61' height='13' rx='6.5'/%3E%3Crect x='50' y='55' width='74' height='13' rx='6.5'/%3E%3Crect x='31' y='79' width='75' height='13' rx='6.5'/%3E%3Crect x='24' y='103' width='63' height='13' rx='6.5'/%3E%3Crect x='37' y='128' width='24' height='13' rx='6.5'/%3E%3Cpath d='M143 55 C141 78 130 95 111 107 C96 117 81 122 72 134 C62 147 63 166 70 181 C76 195 87 208 97 216 C107 201 118 189 131 177 C144 166 157 156 164 141 C173 123 173 104 168 89 C164 74 156 62 143 55 Z'/%3E%3C/g%3E%3C/svg%3E" />
     <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
     <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
@@ -17,6 +17,16 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
     <style>
+        html, body { overflow-x: hidden; scroll-behavior: smooth; -webkit-tap-highlight-color: transparent; }
+        button, a, select, input, textarea { touch-action: manipulation; }
+        @media (max-width: 767px) {
+            input[type="text"], input[type="number"], input[type="date"], input[type="month"], input[type="password"], input[type="email"], select, textarea {
+                font-size: 16px !important;
+            }
+        }
+        .safe-bottom { padding-bottom: calc(0.45rem + env(safe-area-inset-bottom, 0px)); }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
         body { -webkit-tap-highlight-color: transparent; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -223,13 +233,13 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
             "Cobranza", "Limpieza", "Soporte de Sistemas", "Legal", "Contable"
         ];
         const DEFAULT_AGENCIAS_OBJ = [
-            { nombre: "HUACHO", prefijo: "HUA", activa: true },
-            { nombre: "HUARAZ", prefijo: "HRZ", activa: true },
-            { nombre: "ICA", prefijo: "ICA", activa: true },
-            { nombre: "HUANUCO", prefijo: "HNU", activa: false },
-            { nombre: "HUAURA", prefijo: "HRA", activa: false },
-            { nombre: "LIMA", prefijo: "LIM", activa: false },
-            { nombre: "NUEVA OFICINA", prefijo: "NVO", activa: false }
+            { nombre: "HUACHO", prefijo: "HUA", activa: true, celularAgencia: "976241803" },
+            { nombre: "HUARAZ", prefijo: "HRZ", activa: true, celularAgencia: "972785562" },
+            { nombre: "ICA", prefijo: "ICA", activa: true, celularAgencia: "940744307" },
+            { nombre: "HUANUCO", prefijo: "HNU", activa: false, celularAgencia: "" },
+            { nombre: "HUAURA", prefijo: "HRA", activa: false, celularAgencia: "" },
+            { nombre: "LIMA", prefijo: "LIM", activa: false, celularAgencia: "" },
+            { nombre: "NUEVA OFICINA", prefijo: "NVO", activa: false, celularAgencia: "" }
         ];
         const DEFAULT_AGENCIAS = DEFAULT_AGENCIAS_OBJ.filter(a => a.activa).map(a => a.nombre);
         const TIPOS_RECIBO = [
@@ -1431,12 +1441,16 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
             }, [receiptForm, agenciasConfig, recibos, currentUser]);
 
             const getBestSedeContact = (sede) => {
-                const list = sedesContactos[String(sede || "").toUpperCase()] || [];
-                const preferred = list.find(u => /admin|cajer|jefe|encarg/i.test(u.cargo || "")) || list[0];
-                if (preferred) return { phone: preferred.celular, label: `Encargado Sede ${sede} (${preferred.usuario} - ${preferred.cargo})` };
-                const fallback = usersDir.find(u => u.sede === sede && u.celular) || activosList.find(a => a.sede === sede && a.celular && /administradora|jefe zonal|caja/i.test(a.puesto || ""));
-                if (fallback) return { phone: fallback.celular, label: `Encargado Sede ${sede} (${fallback.usuario || fallback.nombre})` };
-                return { phone: "", label: `Encargado de Agencia ${sede} (ingresa el número de la sede)` };
+                const sUp = String(sede || "").toUpperCase();
+                const list = sedesContactos[sUp] || [];
+                const oficialSede = list.find(u => u.esOficialSede && u.celular);
+                if (oficialSede) return { phone: oficialSede.celular, label: `Agencia ${sUp} (Celular Oficial de Sede)` };
+                const agLocal = (agenciasConfig || []).find(a => String(a.nombre || "").toUpperCase() === sUp && a.celularAgencia)
+                    || DEFAULT_AGENCIAS_OBJ.find(a => a.nombre === sUp && a.celularAgencia);
+                if (agLocal && agLocal.celularAgencia) return { phone: agLocal.celularAgencia, label: `Agencia ${sUp} (Celular Oficial de Sede)` };
+                const respSede = list.find(u => u.celular && /admin|jefe|gerent|encarg/i.test(u.cargo || ""));
+                if (respSede) return { phone: respSede.celular, label: `Encargado Sede ${sUp} (${respSede.usuario} - ${respSede.cargo})` };
+                return { phone: "", label: `Agencia ${sUp} (ingresa el celular oficial de la sede)` };
             };
 
             const openSubsanacionWa = (person) => {
@@ -1737,7 +1751,7 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
 
                     setContractForm({
                         contratoId: isNew ? "" : (c.contratoId || ""),
-                        postulanteId: person.id, nombre: person.nombre || "", dni: person.dni || "", celular: person.celular || "",
+                        postulanteId: person.id, nombre: person.nombre || "", dni: person.dni || "", celular: person.celular || "", correo: person.correo || "",
                         residencia: f.residencia || "", puesto: person.puesto || "Asesor", sede: person.sede || agencias[0],
                         tipoContrato: isNew && c.activo ? "Adenda de Renovación / Prórroga de Contrato" : (c.tipoContrato || TIPOS_CONTRATO[0]),
                         sueldoBasico: String(c.sueldo || normativa.rmv || 1230),
@@ -1931,7 +1945,7 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
             const liveCtrCalc = calcularPlanillaTrabajador({ ...contractForm, sueldo: contractForm.sueldoBasico, montoAsignacionFamiliar: String(contractForm.asignacionFamiliar).includes("Sí aplica") ? contractForm.montoAsignacionFamiliar : 0 }, normativa);
 
             return (
-                <div className={`min-h-screen ${pageBg} pb-24 lg:pb-12 transition-colors`}>
+                <div className={`min-h-[100dvh] ${pageBg} pb-24 md:pb-12 transition-colors`}>
                     {/* OVERLAY DE PROGRESO REAL */}
                     {busyStep && (
                         <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
@@ -2021,6 +2035,41 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                             </div>
                         </div>
                     </header>
+
+                    {/* BARRA DE NAVEGACIÓN INFERIOR NATIVA PARA CELULARES (<768px) */}
+                    <nav aria-label="Navegación móvil" className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-slate-900/95 backdrop-blur border-t-2 border-[#59B447] text-white safe-bottom shadow-2xl">
+                        <div className="flex items-stretch justify-around px-1 pt-1.5 gap-0.5 overflow-x-auto no-scrollbar">
+                            <button onClick={() => { setActiveTab("ACTIVOS"); window.scrollTo({ top: 0, behavior: "smooth" }); }} className={`flex-1 min-w-[54px] flex flex-col items-center justify-center py-1 rounded-xl relative ${activeTab === "ACTIVOS" ? "bg-[#59B447] text-white font-black" : "text-slate-300"}`}>
+                                <span className="text-sm leading-none">👥</span>
+                                <span className="text-[9px] mt-0.5 font-extrabold truncate">Activos</span>
+                                {urgentesCount > 0 && <span className="absolute top-0.5 right-1 bg-red-500 text-white text-[8px] font-black px-1 rounded-full leading-tight">{urgentesCount}</span>}
+                            </button>
+                            <button onClick={() => { setActiveTab("POSTULANTES"); window.scrollTo({ top: 0, behavior: "smooth" }); }} className={`flex-1 min-w-[54px] flex flex-col items-center justify-center py-1 rounded-xl relative ${activeTab === "POSTULANTES" ? "bg-[#59B447] text-white font-black" : "text-slate-300"}`}>
+                                <span className="text-sm leading-none">📄</span>
+                                <span className="text-[9px] mt-0.5 font-extrabold truncate">CVs</span>
+                                {postulantesList.length > 0 && <span className="absolute top-0.5 right-1 bg-slate-700 text-white text-[8px] font-black px-1 rounded-full leading-tight">{postulantesList.length}</span>}
+                            </button>
+                            <button onClick={() => { setActiveTab("PAGOS"); window.scrollTo({ top: 0, behavior: "smooth" }); }} className={`flex-1 min-w-[54px] flex flex-col items-center justify-center py-1 rounded-xl ${activeTab === "PAGOS" ? "bg-[#59B447] text-white font-black" : "text-slate-300"}`}>
+                                <span className="text-sm leading-none">🧾</span>
+                                <span className="text-[9px] mt-0.5 font-extrabold truncate">Recibos</span>
+                            </button>
+                            <button onClick={() => { setActiveTab("RECORDATORIOS"); window.scrollTo({ top: 0, behavior: "smooth" }); }} className={`flex-1 min-w-[54px] flex flex-col items-center justify-center py-1 rounded-xl relative ${activeTab === "RECORDATORIOS" ? "bg-amber-400 text-slate-950 font-black" : "text-amber-300"}`}>
+                                <span className="text-sm leading-none">⏰</span>
+                                <span className="text-[9px] mt-0.5 font-extrabold truncate">Alertas</span>
+                                {totalRemindersBadge > 0 && <span className="absolute top-0.5 right-1 bg-red-600 text-white text-[8px] font-black px-1 rounded-full leading-tight">{totalRemindersBadge}</span>}
+                            </button>
+                            <button onClick={() => { setActiveTab("CESADOS"); window.scrollTo({ top: 0, behavior: "smooth" }); }} className={`flex-1 min-w-[54px] flex flex-col items-center justify-center py-1 rounded-xl ${activeTab === "CESADOS" ? "bg-[#59B447] text-white font-black" : "text-slate-300"}`}>
+                                <span className="text-sm leading-none">📁</span>
+                                <span className="text-[9px] mt-0.5 font-extrabold truncate">Bajas</span>
+                            </button>
+                            {canSeeCosts && (
+                                <button onClick={() => { setActiveTab("DASHBOARD"); window.scrollTo({ top: 0, behavior: "smooth" }); }} className={`flex-1 min-w-[54px] flex flex-col items-center justify-center py-1 rounded-xl ${activeTab === "DASHBOARD" ? "bg-indigo-500 text-white font-black" : "text-indigo-300"}`}>
+                                    <span className="text-sm leading-none">📊</span>
+                                    <span className="text-[9px] mt-0.5 font-extrabold truncate">AFP</span>
+                                </button>
+                            )}
+                        </div>
+                    </nav>
 
                     {/* ====================================================================
                         VISTA 1: POSTULANTES (SOLO SIN CONTRATO NI CESADOS)
@@ -2132,7 +2181,70 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                                 </div>
                             </div>
 
-                            <div className={`${cardBg} rounded-2xl border shadow-sm overflow-x-auto`}>
+                            {/* Vista Tarjetas Móvil (<768px) */}
+                            <div className="md:hidden space-y-3">
+                                {filteredActivos.length === 0 ? (
+                                    <div className={`${cardBg} p-8 text-center rounded-2xl border text-slate-400 font-bold text-xs`}>No hay personal activo en este filtro.</div>
+                                ) : filteredActivos.map(p => {
+                                    const c = p.notasRubros?.ficha?.contrato || {};
+                                    const st = getContractStatusInfo(c);
+                                    const calc = calcularPlanillaTrabajador(c, normativa);
+                                    const missing = getMissingItems(p);
+                                    return (
+                                        <div key={p.id} className={`${cardBg} rounded-2xl border shadow-sm p-3.5 space-y-3`}>
+                                            <div className="flex items-start gap-3">
+                                                <AvatarFoto nombre={p.nombre} fotoUrl={p.fotoUrl} size="md" />
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex items-start justify-between gap-2">
+                                                        <div className="font-black text-sm leading-tight">{p.nombre}</div>
+                                                        <span className={`inline-flex items-center whitespace-nowrap shrink-0 px-2 py-0.5 rounded-full text-[10px] font-black border ${st.cls}`}>{st.label}</span>
+                                                    </div>
+                                                    <div className="text-[11px] opacity-75 mt-0.5 font-bold">{p.puesto} • Agencia {p.sede}</div>
+                                                    <div className="text-[11px] opacity-65">DNI: {p.dni} • Cel: {p.celular || "Sin cel."}{p.correo ? ` • ${p.correo}` : ""}</div>
+                                                    {missing.length > 0 && (
+                                                        <button onClick={() => openSubsanacionWa(p)} className="mt-1.5 inline-flex items-center gap-1 bg-amber-100 active:bg-amber-200 text-amber-900 border border-amber-400 px-2 py-1 rounded-lg text-[10px] font-black">
+                                                            ⚠ {missing.length} por subsanar (WA Sede)
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                            <div className="grid grid-cols-2 gap-2 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs">
+                                                <div>
+                                                    <div className="text-[10px] font-bold opacity-70">Neto (sin mov.)</div>
+                                                    <div className="font-black text-[#59B447] text-sm">S/ {calc.sueldoNeto.toFixed(2)}</div>
+                                                    <div className="text-[10px] opacity-75 mt-0.5">Bruto: <b>S/ {calc.totalBruto.toFixed(2)}</b></div>
+                                                </div>
+                                                <div className="text-right">
+                                                    <span className="inline-block bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-700 px-2 py-0.5 rounded-md text-[10px] font-black">{calc.entidadPension}</span>
+                                                    <div className="text-[10px] text-red-600 dark:text-red-400 font-bold mt-1">AFP/ONP: -S/ {calc.totalPension.toFixed(2)}</div>
+                                                    <div className="text-[10px] opacity-70 mt-0.5">{formatDateDisplay(c.fechaInicio)} → {formatDateDisplay(c.fechaFin)}</div>
+                                                </div>
+                                                <div className="col-span-2 text-[10px] opacity-70 border-t border-slate-200 dark:border-slate-700 pt-1.5">
+                                                    Suma bruto: Básico S/ {calc.basico.toFixed(2)}{calc.movilidad > 0 ? ` + Mov. S/ ${calc.movilidad.toFixed(2)}` : ""}{calc.asigFam > 0 ? ` + Asig. S/ ${calc.asigFam.toFixed(2)}` : ""}
+                                                </div>
+                                            </div>
+                                            <div className="grid grid-cols-2 gap-1.5">
+                                                <button onClick={() => { setDrawerPerson(p); setDrawerTab("PERFIL"); }} className="bg-slate-900 dark:bg-slate-700 text-white py-2 rounded-xl font-black text-xs">Ficha / PDF</button>
+                                                <button onClick={() => { setDrawerPerson(p); setDrawerTab("MEMOS"); }} className="bg-purple-600 text-white py-2 rounded-xl font-black text-xs">Incidencias / Memos</button>
+                                                {perms.subirContratos && <button onClick={() => openContractModal(p, "CORREGIR")} className="bg-blue-600 text-white py-2 rounded-xl font-black text-xs">Corregir</button>}
+                                                {perms.subirContratos && <button onClick={() => openContractModal(p, "NUEVO")} className="bg-[#59B447] text-white py-2 rounded-xl font-black text-xs">Renovar</button>}
+                                                <button onClick={() => {
+                                                    setReceiptForm(prev => ({ ...prev, postulanteId: p.id, dni: p.dni, nombre: p.nombre, puesto: p.puesto, sede: p.sede, tipoConcepto: "MOVILIDAD", conceptoDetalle: "Movilidad Mensual", monto: c.movilidadMonto || "" }));
+                                                    setActiveTab("PAGOS");
+                                                }} className="bg-indigo-600 text-white py-2 rounded-xl font-black text-xs">Emitir Recibo</button>
+                                                {perms.gestionarCeses ? (
+                                                    <button onClick={() => { setCeseTarget(p); setCeseForm({ fechaIngreso: c.fechaInicio || "", fechaCese: new Date().toISOString().slice(0, 10), motivoLegal: MOTIVOS_LEGALES_CESE[0], motivoInterno: "", checkCarteraCaja: false, checkEquipos: false, checkDescuentos: false, checkBajaAccesos: false }); setCeseFiles({ carta: null, liq: null, baja: null }); }} className="bg-red-600 text-white py-2 rounded-xl font-black text-xs">Registrar Baja</button>
+                                                ) : (
+                                                    <button onClick={() => openNormalWa(p, "renovacion")} className="bg-emerald-600 text-white py-2 rounded-xl font-black text-xs">WhatsApp</button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+
+                            {/* Vista Tabla Escritorio (md+) */}
+                            <div className={`hidden md:block ${cardBg} rounded-2xl border shadow-sm overflow-x-auto`}>
                                 <table className="w-full text-left text-xs">
                                     <thead className="bg-slate-900 text-white text-[11px] uppercase">
                                         <tr><th className="p-3">Colaborador / Alertas</th><th className="p-3">Cargo / Sede</th><th className="p-3">Vigencia</th><th className="p-3">Neto / Bruto y Desglose</th><th className="p-3 whitespace-nowrap">Semáforo</th><th className="p-3 text-right">Acciones</th></tr>
@@ -2161,7 +2273,7 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                                                                         </button>
                                                                     )}
                                                                 </div>
-                                                                <div className="text-[11px] opacity-70">DNI: {p.dni} • Cel: {p.celular || "Sin cel."}</div>
+                                                                <div className="text-[11px] opacity-70">DNI: {p.dni} • Cel: {p.celular || "Sin cel."}{p.correo ? ` • ${p.correo}` : ""}</div>
                                                             </div>
                                                         </div>
                                                     </td>
@@ -2219,7 +2331,50 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                     ==================================================================== */}
                     {activeTab === "CESADOS" && (
                         <main className="max-w-7xl mx-auto p-3 sm:p-4 space-y-4 animate-fade-in">
-                            <div className={`${cardBg} rounded-2xl border shadow-sm overflow-x-auto`}>
+                            {/* Vista Tarjetas Bajas Móvil (<768px) */}
+                            <div className="md:hidden space-y-3">
+                                {filteredCesados.length === 0 ? (
+                                    <div className={`${cardBg} p-8 text-center rounded-2xl border text-slate-400 font-bold text-xs`}>Aún no hay ex-trabajadores registrados.</div>
+                                ) : filteredCesados.map(p => {
+                                    const cs = p.cese || {};
+                                    const checksOk = [cs.checkCarteraCaja, cs.checkEquipos, cs.checkDescuentos, cs.checkBajaAccesos].filter(Boolean).length;
+                                    return (
+                                        <div key={p.id} className={`${cardBg} rounded-2xl border shadow-sm p-3.5 space-y-2.5`}>
+                                            <div className="flex items-start gap-3">
+                                                <AvatarFoto nombre={p.nombre} fotoUrl={p.fotoUrl} size="md" />
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="font-black text-sm">{p.nombre}</div>
+                                                    <div className="text-[11px] opacity-75 font-bold">{p.puesto} • Agencia {p.sede}</div>
+                                                    <div className="text-[11px] opacity-65">DNI: {p.dni} • Baja: {formatDateDisplay(cs.fechaCese)}</div>
+                                                </div>
+                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${checksOk === 4 ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900"}`}>{checksOk}/4 OK</span>
+                                            </div>
+                                            <div className="text-[11px] bg-slate-50 dark:bg-slate-900/60 p-2 rounded-xl border border-slate-200 dark:border-slate-700">
+                                                <b>Motivo:</b> {cs.motivoLegal || "Baja"}{cs.motivoInterno ? ` — ${cs.motivoInterno}` : ""}
+                                            </div>
+                                            <div className="grid grid-cols-2 gap-1.5">
+                                                <button onClick={() => { setDrawerPerson(p); setDrawerTab("PERFIL"); }} className="bg-slate-900 dark:bg-slate-700 text-white py-2 rounded-xl text-xs font-black">Ver Ficha</button>
+                                                {perms.gestionarCeses && (
+                                                    <button onClick={() => setConfirmDialog({
+                                                        title: "Habilitar Reingreso",
+                                                        message: `¿Reactivar el expediente de ${p.nombre} para registrarle un nuevo contrato?`,
+                                                        onConfirm: async () => {
+                                                            setBusyStep("Reactivando expediente...");
+                                                            try {
+                                                                const r = await callSecureApi("rehirePerson", { postulanteId: p.id });
+                                                                if (r && r.status === "ok") { showToast("Expediente reactivado en Postulantes (Apto)."); await loadDashboardData(null, true); }
+                                                            } finally { setBusyStep(""); }
+                                                        }
+                                                    })} className="bg-[#59B447] text-white py-2 rounded-xl text-xs font-black">Reingreso</button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+
+                            {/* Vista Tabla Bajas Escritorio (md+) */}
+                            <div className={`hidden md:block ${cardBg} rounded-2xl border shadow-sm overflow-x-auto`}>
                                 <table className="w-full text-left text-xs">
                                     <thead className="bg-slate-900 text-white text-[11px] uppercase">
                                         <tr><th className="p-3">Ex-Trabajador / DNI</th><th className="p-3">Última Sede / Cargo</th><th className="p-3">Fecha y Motivo de Cese</th><th className="p-3">Checklist Cero Adeudos</th><th className="p-3">Recontratable</th><th className="p-3 text-right">Documentos / Reingreso</th></tr>
@@ -2801,7 +2956,7 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                                                         const f = found.notasRubros?.ficha || {};
                                                         setContractForm(prev => ({
                                                             ...prev, postulanteId: found.id, nombre: found.nombre, dni: found.dni,
-                                                            celular: found.celular || "", residencia: f.residencia || "",
+                                                            celular: found.celular || "", correo: found.correo || "", residencia: f.residencia || "",
                                                             puesto: found.puesto, sede: found.sede,
                                                             regimenPensionario: f.regimenPensionario || prev.regimenPensionario,
                                                             tipoSeguro: f.tipoSeguro || prev.tipoSeguro
@@ -2823,6 +2978,10 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                                         <div>
                                             <label className="text-xs font-bold block mb-1">DNI *</label>
                                             <input type="text" required value={contractForm.dni} onChange={e => setContractForm({ ...contractForm, dni: e.target.value })} className="w-full border rounded-xl px-3 py-2 text-xs font-black" />
+                                        </div>
+                                        <div>
+                                            <label className="text-xs font-bold block mb-1">Correo Electrónico</label>
+                                            <input type="email" value={contractForm.correo || ""} onChange={e => setContractForm({ ...contractForm, correo: e.target.value.trim() })} placeholder="colaborador@correo.com" className="w-full border rounded-xl px-3 py-2 text-xs font-bold" />
                                         </div>
                                         <div>
                                             <label className="text-xs font-bold block mb-1">Cargo *</label>
@@ -3101,8 +3260,8 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                         const updF = (k, v) => setDrawerPerson(prev => ({ ...prev, notasRubros: { ...prev.notasRubros, ficha: { ...(prev.notasRubros?.ficha || {}), [k]: v } } }));
                         return (
                             <div className="fixed inset-0 bg-black/75 z-50 flex justify-end">
-                                <div className="bg-white text-slate-900 w-full lg:w-1/2 max-w-3xl h-full flex flex-col shadow-2xl">
-                                    <div className="bg-slate-900 text-white p-4 flex justify-between items-center border-b-4 border-[#59B447] gap-2">
+                                <div className="bg-white text-slate-900 w-full lg:w-1/2 max-w-3xl h-[100dvh] flex flex-col shadow-2xl overflow-hidden">
+                                    <div className="bg-slate-900 text-white p-3 sm:p-4 flex flex-wrap sm:flex-nowrap justify-between items-center border-b-4 border-[#59B447] gap-2">
                                         <div className="flex items-center gap-3 min-w-0">
                                             <AvatarFoto nombre={drawerPerson.nombre} fotoUrl={drawerPerson.fotoUrl} size="lg" />
                                             <div className="min-w-0">
@@ -3375,6 +3534,7 @@ Nota: Mantén "regimen" en "REMYPE_MICRO" (o cámbialo a "REMYPE_PEQUENA" o "REG
                                             <div><label className="text-[11px] font-bold block mb-1">Agencia</label><select value={drawerPerson.sede} onChange={e => setDrawerPerson({ ...drawerPerson, sede: e.target.value })} className="w-full border rounded-xl px-2.5 py-2 font-bold">{agencias.map(x => <option key={x} value={x}>{x}</option>)}</select></div>
                                             <div><label className="text-[11px] font-bold block mb-1">Estado</label><select value={drawerPerson.estado} onChange={e => setDrawerPerson({ ...drawerPerson, estado: e.target.value })} className="w-full border rounded-xl px-2.5 py-2 font-bold">{ESTADOS_CANDIDATO.map(x => <option key={x} value={x}>{x}</option>)}</select></div>
                                             <div><label className="text-[11px] font-bold block mb-1">Celular</label><input type="text" value={drawerPerson.celular || ""} onChange={e => setDrawerPerson({ ...drawerPerson, celular: e.target.value })} className="w-full border rounded-xl px-2.5 py-2 font-bold" /></div>
+                                            <div><label className="text-[11px] font-bold block mb-1">Correo Electrónico</label><input type="email" value={drawerPerson.correo || ""} onChange={e => setDrawerPerson({ ...drawerPerson, correo: e.target.value.trim() })} placeholder="correo@ejemplo.com" className="w-full border rounded-xl px-2.5 py-2 font-bold" /></div>
                                             <div><label className="text-[11px] font-bold block mb-1">Antecedentes</label><select value={f.denuncias || OPCIONES_DENUNCIAS[0]} onChange={e => updF("denuncias", e.target.value)} className="w-full border rounded-xl px-2 py-2 font-bold">{OPCIONES_DENUNCIAS.map(o => <option key={o} value={o}>{o}</option>)}</select></div>
                                             <div><label className="text-[11px] font-bold block mb-1">Score Crediticio</label><select value={f.scoreCrediticio || OPCIONES_SCORE[0]} onChange={e => updF("scoreCrediticio", e.target.value)} className="w-full border rounded-xl px-2 py-2 font-bold">{OPCIONES_SCORE.map(o => <option key={o} value={o}>{o}</option>)}</select></div>
                                             <div><label className="text-[11px] font-bold block mb-1">Estudios</label><select value={f.estudios || OPCIONES_ESTUDIOS[0]} onChange={e => updF("estudios", e.target.value)} className="w-full border rounded-xl px-2 py-2 font-bold">{OPCIONES_ESTUDIOS.map(o => <option key={o} value={o}>{o}</option>)}</select></div>
